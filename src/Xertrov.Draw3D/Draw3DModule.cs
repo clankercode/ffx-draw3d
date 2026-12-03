@@ -106,6 +106,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private void on_post_update() {
         _ticks++;
         apply_enabled(_settings?.enabled.get() ?? true);
+        _hud_on = _settings?.debug_hud.get() == true;
         log_stats();
         try {   // registered while off too: the delegation keeps Camera current and builds nothing
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
@@ -191,10 +192,12 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         p.Output = cam.OutputRect;
         p.Time = (float)(now % 3600.0);
         p.Update = f;
+        _builder.Timing = _hud_on;
         _builder.Build(p, cam, info);
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
+        if (_hud_on) { hud_snapshot(p, now); }
         if (p.ItemCount == 0) { _pool.Unused(p); _empty++; return; }
         resolve_anchors(p);
         queue(renderer, p, f);

@@ -30,6 +30,7 @@ public sealed unsafe partial class Draw3DModule {
     ///     Present, before ImGui.Render).</summary>
     public override void render_imgui() {
         Targets.ReportWindow(ImGui.GetIO().DisplaySize);
+        render_hud();
         if (_overlay_queued != null) { _pool.OverlayDone(_overlay_queued); _overlay_queued = null; _overlay_dropped++; }
         FramePacket? p = _overlay_held;
         _overlay_held = null;

@@ -50,3 +50,6 @@ change.
   (the callback's token is now the packet's serial; the pool ignores a stale one, and a packet being drawn is never
   reclaimed; no GC handle per frame); a source that threw could leave an earlier source's merged item covering
   vertices it no longer had (items never merge across sources).
+- The debug readout (`debug.hud`): a small window with draw3d's status, the frame's items, vertices, draw calls and
+  anchors, dropped/rejected draws and faults, the packet pool and the Overlay layer, and one line per frame source and
+  retained scene with its build time.
