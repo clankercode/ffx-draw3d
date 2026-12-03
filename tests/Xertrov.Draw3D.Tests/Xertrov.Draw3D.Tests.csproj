@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Unit tests for the pure half of xertrov.draw3d (every src/**/*.Pure.cs file) plus source-scan rules. Plain
+         net10.0: no game, no Fahrenheit, runs on Linux and in CI. -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+        <AssemblyName>Xertrov.Draw3D.Tests</AssemblyName>
+        <RootNamespace>Xertrov.Draw3D.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+        <PackageReference Include="xunit" Version="2.9.3" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="3.1.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../../src/Xertrov.Draw3D/**/*.Pure.cs" LinkBase="Pure" />
+    </ItemGroup>
+</Project>

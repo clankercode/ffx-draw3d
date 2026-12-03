@@ -1,0 +1,26 @@
+<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">
+    <!--
+        xertrov.draw3d: lets other Fahrenheit mods draw 3D lines, shapes, markers, text and meshes in the world of
+        FINAL FANTASY X HD Remaster (Steam build 25501027), depth-tested against the game's own geometry.
+        The mod ID is permanent. Files named *.Pure.cs use no Fahrenheit, game or Win32 type; the tests compile them
+        on Linux without the game. No fh.dll graphics type is used anywhere (src/Xertrov.Draw3D/Interop/ is draw3d's
+        own D3D11 interop), so the source also builds against Fahrenheit alpha13.
+    -->
+    <PropertyGroup>
+        <D3IsMod>true</D3IsMod>
+        <AssemblyName>xertrov.draw3d</AssemblyName>
+        <AssemblyTitle>draw3d</AssemblyTitle>
+        <Product>draw3d</Product>
+        <Description>World-space 3D drawing for other FFX mods: lines, shapes, markers, text and meshes that depth-test against the game.</Description>
+        <!-- no semicolons in Description: the SDK writes the manifest with WriteLinesToFile, which splits lines on them -->
+        <Version>0.1.0</Version>
+        <Authors>XertroV</Authors>
+        <FhManifestFlags>NONE</FhManifestFlags>
+        <RootNamespace>Xertrov.Draw3D</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Nullable>enable</Nullable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <!-- public API members are documented; game-side internals are not. CA1416: Windows-only calls, by design. -->
+        <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+    </PropertyGroup>
+</Project>

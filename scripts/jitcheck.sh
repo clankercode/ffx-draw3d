@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# jitcheck.sh <mod.dll> [fahrenheit bin dir]: fails when the x86 JIT cannot optimise a method of the DLL.
+#
+# Why: Fahrenheit alpha12's Stage 0 debugger continues clrjit's internal "implementation limit" exception, so a
+# method the JIT would silently compile with MinOpts instead crashes the game with a stack overflow inside clrjit
+# (ff33 research/ffx/2026-12-03-draw3d-injection.md section 7; fixed upstream after alpha12). This JIT-compiles every
+# method with the game's own x86 .NET runtime under Proton's wine and reads the JIT's summary.
+#
+# Inputs (environment, with defaults for this machine):
+#   D3_DOTNET_X86  the x86 dotnet folder to copy (the game prefix's "Program Files (x86)/dotnet")
+#   D3_WINE        Proton's wine binary
+#   D3_FH_BIN      a Fahrenheit bin/ folder (fh.dll and its dependencies) for type loading
+set -euo pipefail
+dll=$(realpath "${1:?usage: jitcheck.sh <mod.dll> [fahrenheit bin dir]}")
+root=$(cd "$(dirname "$0")/.." && pwd)
+fh_bin=${2:-${D3_FH_BIN:-/data/ff33-wt/fh-draw3d/bin}}
+dotnet_x86=${D3_DOTNET_X86:-/data/ff33-scratch/compatdata-fh/pfx/drive_c/Program Files (x86)/dotnet}
+proton_files=${D3_PROTON_FILES:-$HOME/.steam/debian-installation/steamapps/common/Proton - Experimental/files}
+wine=${D3_WINE:-$proton_files/bin/wine}
+dotnet=${DOTNET:-$HOME/tools/dotnet-sdk-10/dotnet}
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/draw3d-jitcheck
+pfx=$cache/pfx
+
+for p in "$dll" "$fh_bin/fh.dll" "$dotnet_x86/dotnet.exe" "$wine"; do
+    [ -e "$p" ] || { echo "jitcheck: missing $p" >&2; exit 2; }
+done
+
+"$dotnet" build "$root/tests/jitcheck/JitCheck.csproj" -c Release -v q -nologo >/dev/null
+harness=$(ls "$root"/artifacts/build/JitCheck/Release/net10.0/jitcheck.dll)
+
+export WINEPREFIX=$pfx WINEDEBUG=-all WINEDLLPATH="$proton_files/lib/vkd3d:$proton_files/lib/wine"
+if [ ! -d "$pfx/drive_c/Program Files (x86)/dotnet" ]; then
+    mkdir -p "$pfx"
+    "$wine" wineboot -i >/dev/null 2>&1 || true
+    mkdir -p "$pfx/drive_c/Program Files (x86)"
+    cp -a "$dotnet_x86" "$pfx/drive_c/Program Files (x86)/"
+fi
+
+work=$(mktemp -d "$cache/run.XXXXXX")
+trap '[ -n "${D3_KEEP:-}" ] || rm -rf "$work"' EXIT
+summary=$work/summary.txt
+set +e
+DOTNET_TieredCompilation=0 DOTNET_JitDisasmSummary=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
+DOTNET_JitStdOutFile="$("$wine" winepath -w "$summary" 2>/dev/null)" \
+    "$wine" 'C:\Program Files (x86)\dotnet\dotnet.exe' "$("$wine" winepath -w "$harness")" \
+    "$("$wine" winepath -w "$dll")" "$("$wine" winepath -w "$fh_bin")" > "$work/out.txt" 2>&1
+rc=$?
+set -e
+sed -i 's/\r$//' "$work/out.txt" "$summary" 2>/dev/null || true   # wine writes CRLF
+grep -v '^wineserver' "$work/out.txt" | grep -E '^(FAIL|compiled)' || true
+[ $rc -eq 0 ] || { echo "jitcheck: the harness failed (exit $rc)" >&2; cat "$work/out.txt" >&2; exit 1; }
+[ -s "$summary" ] || { echo "jitcheck: no JIT summary written" >&2; exit 1; }
+
+# allowed MinOpts: methods marked NoOptimization (the harness lists them as "NOOPT Type:method")
+allowed=$(grep '^NOOPT ' "$work/out.txt" | sed 's/^NOOPT //' || true)
+bad=0
+while IFS= read -r line; do
+    sig=$(sed -E 's/^ *[0-9]+: JIT compiled ([^(]+)\(.*/\1/' <<<"$line")
+    if grep -qxF "$sig" <<<"$allowed"; then continue; fi
+    echo "MinOpts: $line"
+    bad=1
+done < <(grep '\[MinOpts' "$summary" | grep -F -f <(grep '^NS ' "$work/out.txt" | sed 's/^NS \(.*\)/JIT compiled \1./') || true)
+mods=$(grep -c 'JIT compiled' "$summary" || true)
+if [ $bad -ne 0 ]; then echo "jitcheck: FAIL (methods above would crash the game under Fahrenheit alpha12)" >&2; exit 1; fi
+echo "jitcheck: ok ($mods methods in the summary, no MinOpts fallback)"

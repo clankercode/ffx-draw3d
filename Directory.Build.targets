@@ -1,0 +1,8 @@
+<Project>
+    <!-- A mod's publish folder: artifacts/deploy/rel/mods/<mod id>/ (Release) or .../dbg/... (Debug). -->
+    <PropertyGroup Condition=" '$(D3IsMod)' == 'true' ">
+        <D3DeployConfig Condition=" '$(Configuration)' == 'Release' ">rel</D3DeployConfig>
+        <D3DeployConfig Condition=" '$(Configuration)' != 'Release' ">dbg</D3DeployConfig>
+        <PublishDir>$([MSBuild]::NormalizeDirectory('$(D3Artifacts)', 'deploy', '$(D3DeployConfig)', 'mods', '$(AssemblyName)'))</PublishDir>
+    </PropertyGroup>
+</Project>

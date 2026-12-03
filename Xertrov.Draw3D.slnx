@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Xertrov.Draw3D/Xertrov.Draw3D.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Xertrov.Draw3D.Tests/Xertrov.Draw3D.Tests.csproj" />
+  </Folder>
+</Solution>

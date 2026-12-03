@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Compile-only check that draw3d's source builds against Fahrenheit upstream main (alpha13: .NET 11, TerraFX
+         interop, no DirectXTex). Not shipped and not in the solution. Usage:
+           dotnet build tests/upstream/Upstream.csproj -p:FhCore=<fahrenheit checkout>/src/core/Fahrenheit.csproj
+         with the .NET 11 SDK. CI job "upstream-main" runs it. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Library</OutputType>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <AssemblyName>xertrov.draw3d.upstreamcheck</AssemblyName>
+        <RootNamespace>Xertrov.Draw3D</RootNamespace>
+        <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../../src/Xertrov.Draw3D/**/*.cs" Exclude="../../src/Xertrov.Draw3D/obj/**;../../src/Xertrov.Draw3D/bin/**" />
+        <ProjectReference Include="$(FhCore)" />
+    </ItemGroup>
+</Project>
