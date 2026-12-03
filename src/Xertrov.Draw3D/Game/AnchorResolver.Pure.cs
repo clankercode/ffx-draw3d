@@ -25,10 +25,11 @@ internal readonly record struct ActorTables(nint PlayerActor, nint FieldActors, 
 ///     <item>Actor(i) / ActorAt(chr): the character array <c>g_ChrArray</c>, slot i or the slot at chr (bounds-checked
 ///         against <see cref="ActorTables.FieldActorCount"/>; a free slot, +2 == 0, is absent).</item>
 ///     <item>PartyMember(slot) / Enemy(slot): battle Chr slot (party 0..0x13, enemies 0x14..0x1B) with
-///         <c>in_battle</c> set → <c>Chr.actor</c> → +0x0C. Outside battle, PartyMember(0) is the player.</item>
+///         <c>in_battle</c> set → <c>Chr.actor</c>. Outside battle, PartyMember(0) is the player.</item>
 ///     </list>
-///     Positions are the simulated actor positions (they step at the game's tick rate under a frame-rate unlocker);
-///     following the interpolated draw transform is a refinement tracked in the anchors research note.</summary>
+///     A position is the actor's root matrix translation (+0x200; the simulated position +0x0C when that row is not a
+///     plain translation). Under fps-unlock it steps at the tick rate: fps-unlock interpolates the drawn instance's
+///     world matrix, not this root (GameAddresses.ACTOR_ROOT_MATRIX).</summary>
 internal static class AnchorResolver {
     public static void Resolve(IGameMemory mem, in ActorTables t, ReadOnlySpan<Anchor> anchors, Span<Vector4> positions) {
         for (int i = 0; i < anchors.Length; i++) {
@@ -51,8 +52,8 @@ internal static class AnchorResolver {
         return ActorPosition(mem, actor, out position);
     }
 
-    /// <summary>The position the actor is drawn at: the root matrix's translation (fps-unlock interpolates it between
-    ///     ticks), or the simulated position when the matrix row is not a plain translation (w ≠ 1, non-finite).</summary>
+    /// <summary>The actor's root matrix translation, or the simulated position when the matrix row is not a plain
+    ///     translation (w ≠ 1, non-finite).</summary>
     public static bool ActorPosition(IGameMemory mem, nint actor, out Vector3 position) {
         Vector3 drawn = mem.Vector(actor + GameAddresses.ACTOR_DRAWN_POS);
         float w = mem.Float(actor + GameAddresses.ACTOR_DRAWN_W);

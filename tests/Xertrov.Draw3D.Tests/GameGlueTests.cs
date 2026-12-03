@@ -39,7 +39,7 @@ public unsafe class GameGlueTests {
 
     [Fact]
     public void anchors_prefer_the_drawn_root_position() {
-        // the root matrix row 3 is where fps-unlock draws the model between ticks; +0x0C is the last tick's position
+        // the root matrix row 3 is the root Ch_DrawMain submits; +0x0C is the simulated position
         var mem = new FakeMemory();
         mem.Vectors[0x5000 + GameAddresses.ACTOR_POS] = new Vector3(1, 2, 3);
         mem.Vectors[0x5000 + GameAddresses.ACTOR_DRAWN_POS] = new Vector3(1.5f, 2, 3.5f);
