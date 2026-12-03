@@ -6,6 +6,7 @@
         "Xertrov.Draw3D.Draw3DModule.limits.max_vertices": "advanced",
         "Xertrov.Draw3D.Draw3DModule.debug.hud": "advanced",
         "Xertrov.Draw3D.Draw3DModule.dev.demo": "dev",
-        "Xertrov.Draw3D.Draw3DModule.dev.stress": "dev"
+        "Xertrov.Draw3D.Draw3DModule.dev.stress": "dev",
+        "Xertrov.Draw3D.Draw3DModule.dev.state_check": "dev"
     }
 }

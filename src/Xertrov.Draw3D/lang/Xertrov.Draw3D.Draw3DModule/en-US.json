@@ -10,5 +10,7 @@
     "dev.demo.name": "Demo scene (dev)",
     "dev.demo.desc": "Draws one of each primitive around the player, for testing. Applies at the next start.",
     "dev.stress.name": "Stress scene (dev)",
-    "dev.stress.desc": "Draws 10 000 lines and 1 000 shapes around the player every frame, to measure draw3d's cost in the debug readout. Every 5 seconds the lines switch between separate calls and one bulk call. Applies at the next start."
+    "dev.stress.desc": "Draws 10 000 lines and 1 000 shapes around the player every frame, to measure draw3d's cost in the debug readout. Every 5 seconds the lines switch between separate calls and one bulk call. Applies at the next start.",
+    "dev.state_check.name": "State check (dev)",
+    "dev.state_check.desc": "After each draw3d pass, reads the graphics state again and compares it with what was there before; logs the first difference per pass. For testing other graphics mods together with draw3d. Applies at once."
 }

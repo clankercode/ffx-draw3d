@@ -2,41 +2,6 @@ using Xertrov.Draw3D.Interop;
 
 namespace Xertrov.Draw3D.Render;
 
-/// <summary>Everything draw3d's draws change, saved before and restored after (design 7, "StateGuard"). The game's
-///     renderer caches its bound state (PRendererD3D11), so leaving anything changed would corrupt later passes.
-///     Each stage is a separate small method (the alpha12 JIT rule: no large methods on the render thread).</summary>
-internal unsafe struct SavedState {
-    // IA
-    public void* Layout;
-    public uint Topology;
-    public void* Vb0;
-    public uint VbStride0, VbOffset0;
-    public void* Ib;
-    public uint IbFormat, IbOffset;
-    // shaders
-    public void* Vs, Ps, Gs, Hs, Ds;
-    public void* VsCb0, VsCb1, VsCb2, PsCb0, PsCb1, PsCb2;
-    public void* PsSrv0;
-    public void* PsSampler0;
-    // RS
-    public void* Rs;
-    public uint ViewportCount, ScissorCount;
-    public Viewports Viewport;
-    public Rects Scissor;
-    // OM
-    public void* Blend;
-    public fixed float BlendFactor[4];
-    public uint SampleMask;
-    public void* DepthStencil;
-    public uint StencilRef;
-
-    [System.Runtime.CompilerServices.InlineArray(D3D.VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)]
-    internal struct Viewports { private D3D11_VIEWPORT _e0; }
-
-    [System.Runtime.CompilerServices.InlineArray(D3D.VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE)]
-    internal struct Rects { private D3D11_RECT _e0; }
-}
-
 internal static unsafe class StateGuard {
     public static void Save(Context c, SavedState* s) {
         SaveIa(c, s);
@@ -44,6 +9,32 @@ internal static unsafe class StateGuard {
         SaveBindings(c, s);
         SaveRs(c, s);
         SaveOm(c, s);
+    }
+
+    /// <summary>Releases the references a <see cref="Save"/> took without setting anything (the state check's second
+    ///     snapshot).</summary>
+    public static void Release(SavedState* s) {
+        Com.Clear(ref s->Layout); Com.Clear(ref s->Vb0); Com.Clear(ref s->Ib);
+        Com.Clear(ref s->Vs); Com.Clear(ref s->Ps); Com.Clear(ref s->Gs); Com.Clear(ref s->Hs); Com.Clear(ref s->Ds);
+        Com.Clear(ref s->VsCb0); Com.Clear(ref s->VsCb1); Com.Clear(ref s->VsCb2);
+        Com.Clear(ref s->PsCb0); Com.Clear(ref s->PsCb1); Com.Clear(ref s->PsCb2);
+        Com.Clear(ref s->PsSrv0); Com.Clear(ref s->PsSampler0); Com.Clear(ref s->Rs);
+        Com.Clear(ref s->Blend); Com.Clear(ref s->DepthStencil);
+    }
+
+    /// <summary>The bound render targets 0-1 and depth view (AddRef'd; <see cref="ReleaseTargets"/>).</summary>
+    public static void SaveTargets(Context c, SavedTargets* t) {
+        void** rtvs = stackalloc void*[2];
+        void* dsv = null;
+        rtvs[0] = rtvs[1] = null;
+        c.OMGetRenderTargets(2, rtvs, &dsv);
+        t->Rtv0 = rtvs[0];
+        t->Rtv1 = rtvs[1];
+        t->Dsv = dsv;
+    }
+
+    public static void ReleaseTargets(SavedTargets* t) {
+        Com.Clear(ref t->Rtv0); Com.Clear(ref t->Rtv1); Com.Clear(ref t->Dsv);
     }
 
     /// <summary>Restores what <see cref="Save"/> saved and releases the references the Get calls took.</summary>
@@ -139,12 +130,12 @@ internal static unsafe class StateGuard {
     }
 
     private static void SaveOm(Context c, SavedState* s) {
-        c.OMGetBlendState(&s->Blend, s->BlendFactor, &s->SampleMask);
+        c.OMGetBlendState(&s->Blend, (float*)&s->BlendFactor, &s->SampleMask);
         c.OMGetDepthStencilState(&s->DepthStencil, &s->StencilRef);
     }
 
     private static void RestoreOm(Context c, SavedState* s) {
-        c.OMSetBlendState(s->Blend, s->BlendFactor, s->SampleMask);
+        c.OMSetBlendState(s->Blend, (float*)&s->BlendFactor, s->SampleMask);
         c.OMSetDepthStencilState(s->DepthStencil, s->StencilRef);
         Com.Clear(ref s->Blend);
         Com.Clear(ref s->DepthStencil);

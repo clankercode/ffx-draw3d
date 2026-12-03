@@ -137,4 +137,34 @@ public class DebugReadoutTests {
         Assert.Equal(2u, Xertrov.Draw3D.Interop.D3D.QUERY_TIMESTAMP);
         Assert.Equal(3u, Xertrov.Draw3D.Interop.D3D.QUERY_TIMESTAMP_DISJOINT);
     }
+
+    [Fact]
+    public unsafe void state_diff_names_the_first_changed_state() {
+        Xertrov.Draw3D.Render.SavedState a = default, b = default;
+        Assert.Null(StateDiff.First(&a, &b));
+        b.Ps = (void*)0x1234;
+        Assert.Equal("pixel shader", StateDiff.First(&a, &b));
+        b = a;
+        a.ViewportCount = b.ViewportCount = 1;
+        ((Xertrov.Draw3D.Interop.D3D11_VIEWPORT*)&b.Viewport)[0].Width = 1920;
+        Assert.Equal("viewport 0", StateDiff.First(&a, &b));
+        b = a;
+        b.BlendFactor[2] = 0.5f;
+        Assert.Equal("blend factor", StateDiff.First(&a, &b));
+        b = a;
+        b.StencilRef = 1;
+        Assert.Equal("depth-stencil state", StateDiff.First(&a, &b));
+        SavedTargets ta = default, tb = default;
+        tb.Dsv = (void*)0x10;
+        Assert.Equal("render targets", StateDiff.First(&a, &a, &ta, &tb));
+        Assert.Null(StateDiff.First(&a, &a, &ta, &ta));
+    }
+
+    [Fact]
+    public unsafe void state_diff_ignores_viewports_past_the_count() {
+        Xertrov.Draw3D.Render.SavedState a = default, b = default;
+        a.ViewportCount = b.ViewportCount = 1;
+        ((Xertrov.Draw3D.Interop.D3D11_VIEWPORT*)&b.Viewport)[3].Width = 99;   // unbound slot: whatever the Get left
+        Assert.Null(StateDiff.First(&a, &b));
+    }
 }

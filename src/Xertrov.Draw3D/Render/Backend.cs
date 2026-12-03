@@ -78,8 +78,11 @@ internal sealed unsafe partial class Backend : IDisposable {
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public Later Draw(FramePacket p) {
         if (p.ItemCount == 0 || !p.Camera.IsValid) { return default; }
-        SavedState saved;
+        SavedState saved, expect = default;
+        SavedTargets targets = default;
         StateGuard.Save(_ctx, &saved);
+        bool check = StateCheck;
+        if (check) { CheckBegin(&saved, &expect, &targets); }
         try {
             Viewport(out Vector2 size);
             Game.Targets.ReportTarget(size);
@@ -101,6 +104,7 @@ internal sealed unsafe partial class Backend : IDisposable {
             return later;
         } finally {
             StateGuard.Restore(_ctx, &saved);
+            if (check) { CheckEnd(GpuPass.World, &expect, &targets); }
         }
     }
 

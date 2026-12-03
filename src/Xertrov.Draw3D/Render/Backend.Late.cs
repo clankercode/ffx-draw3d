@@ -28,8 +28,11 @@ internal sealed unsafe partial class Backend {
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void DrawLate(FramePacket p) {
         if (!Ready || !p.Camera.IsValid) { return; }
-        SavedState saved;
+        SavedState saved, expect = default;
+        SavedTargets targets = default;
         StateGuard.Save(_ctx, &saved);
+        bool check = StateCheck;
+        if (check) { CheckBegin(&saved, &expect, &targets); }
         try {
             Viewport(out Vector2 size);
             if (size.X < 1 || size.Y < 1) { return; }
@@ -41,6 +44,7 @@ internal sealed unsafe partial class Backend {
             if (!p.AfterPostQueued && TimingOpen && !HasOverlayFor(p)) { TimingClose(); }   // the frame's last pass
         } finally {
             StateGuard.Restore(_ctx, &saved);
+            if (check) { CheckEnd(GpuPass.Late, &expect, &targets); }
         }
     }
 }

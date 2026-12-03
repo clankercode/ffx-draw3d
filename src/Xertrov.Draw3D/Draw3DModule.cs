@@ -136,7 +136,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         apply_enabled(_settings?.enabled.get() ?? true);
         _hud_on = _settings?.debug_hud.get() == true;
         _backend.ReadoutOn = _hud_on;
+        _backend.StateCheck = _settings?.dev_state_check.get() == true;
         if (_backend.ReadoutNote is string note) { _backend.ReadoutNote = null; _logger.Warning(note); }
+        if (_backend.StateNote is string stateNote) { _backend.StateNote = null; _logger.Warning(stateNote); }
         log_stats();
         try {   // registered while off too: the delegation keeps Camera current and builds nothing
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
@@ -296,7 +298,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
                      + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), late {_late_queued}/{_late_drawn}/{_late_missed}, after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
-                     + $"registered {_registered}, status {_status}{gpu_stats()}");
+                     + $"registered {_registered}, status {_status}{gpu_stats()}"
+                     + (_backend.StateCheck ? $", state checks {_backend.StateChecks} ({_backend.StateDiffs} differ)" : ""));
     }
 
     // ---- render thread: the 0x2c callback ----
@@ -357,7 +360,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         public readonly FhSettingToggle debug_hud = new("debug.hud", false);
         public readonly FhSettingToggle dev_demo = new("dev.demo", false);
         public readonly FhSettingToggle dev_stress = new("dev.stress", false);
+        public readonly FhSettingToggle dev_state_check = new("dev.state_check", false);
 
-        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo, dev_stress];
+        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo, dev_stress, dev_state_check];
     }
 }

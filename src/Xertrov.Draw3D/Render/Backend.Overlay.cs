@@ -38,8 +38,11 @@ internal sealed unsafe partial class Backend {
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public void DrawOverlay(FramePacket p, ScreenRect output) {
         if (!Ready || !p.Camera.IsValid || output.Width < 1 || output.Height < 1) { return; }
-        SavedState saved;
+        SavedState saved, expect = default;
+        SavedTargets targets = default;
         StateGuard.Save(_ctx, &saved);
+        bool check = StateCheck;
+        if (check) { CheckBegin(&saved, &expect, &targets); }
         void* rtv = null, dsv = null;
         _ctx.OMGetRenderTargets(1, &rtv, &dsv);
         try {
@@ -55,6 +58,7 @@ internal sealed unsafe partial class Backend {
             Com.Release(rtv);
             Com.Release(dsv);
             StateGuard.Restore(_ctx, &saved);
+            if (check) { CheckEnd(GpuPass.Overlay, &expect, &targets); }
         }
     }
 

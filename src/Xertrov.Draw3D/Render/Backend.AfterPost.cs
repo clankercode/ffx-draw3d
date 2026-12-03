@@ -39,8 +39,11 @@ internal sealed unsafe partial class Backend {
                             || depth.Width != colour.Width || depth.Height != colour.Height)) {
             dsv = null;   // not the pair the main pass binds: draw without the depth test rather than fail the bind
         }
-        SavedState saved;
+        SavedState saved, expect = default;
+        SavedTargets targets = default;
         StateGuard.Save(_ctx, &saved);
+        bool check = StateCheck;
+        if (check) { CheckBegin(&saved, &expect, &targets); }
         void** oldRtvs = stackalloc void*[2];
         void* oldDsv = null;
         oldRtvs[0] = oldRtvs[1] = null;
@@ -60,6 +63,7 @@ internal sealed unsafe partial class Backend {
             Com.Release(oldRtvs[1]);
             Com.Release(oldDsv);
             StateGuard.Restore(_ctx, &saved);
+            if (check) { CheckEnd(GpuPass.AfterPost, &expect, &targets); }
         }
     }
 
