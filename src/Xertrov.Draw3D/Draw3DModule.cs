@@ -222,17 +222,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         return n is > 0 and <= GameAddresses.ACTOR_COUNT_MAX ? n : 0;
     }
 
+    /// <summary>Queues the render callback with the packet's serial as its token (core review r1 finding 2: the pool
+    ///     finds the packet by serial, so a late callback never draws or frees a packet that was rented again). The
+    ///     packet is marked Queued first: the render thread may run the callback before queueCallback returns.</summary>
     private void queue(nint renderer, FramePacket p, long f) {
-        GCHandle h = GCHandle.Alloc(p);
+        _pool.Queued(p, f);
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
-        int rc = queue_callback(renderer, RenderFn, GCHandle.ToIntPtr(h));
+        int rc = queue_callback(renderer, RenderFn, PacketPool.Token(p.Serial));
         if (rc != 0) {
-            h.Free();
-            _pool.Unused(p);
+            _pool.Unqueue(p);
             _queue_failures++;
             return;
         }
-        _pool.Queued(p, f);
         _queued++;
     }
 
@@ -253,10 +254,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private static void on_render(nint* arg) {
         Draw3DModule? self = _self;
         if (self == null || arg == null || arg[1] == 0) { return; }
-        GCHandle h = GCHandle.FromIntPtr(arg[1]);
-        var p = h.Target as FramePacket;
-        h.Free();
-        if (p == null) { return; }
+        FramePacket? p = self._pool.TakeForRender(PacketPool.Serial(arg[1]));
+        if (p == null) { return; }   // a late callback for a reclaimed packet: counted as a stray, draws nothing
         bool held = false;
         try { held = self.render(arg[0], p); }
         catch (Exception e) { self.render_fault(e); }

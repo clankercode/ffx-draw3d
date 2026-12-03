@@ -94,6 +94,33 @@ public class FrameBuilderTests {
     }
 
     [Fact]
+    public void a_throwing_source_never_leaves_an_earlier_sources_item_longer() {
+        // core review r1 finding 1 (probe p37): two same-order sources; the second's first draw could extend the
+        // first source's item, which its rollback then left covering vertices that no longer exist
+        var b = new FrameBuilder();
+        b.Log = _ => { };
+        IDraw3DContext a = b.CreateContext("a", "");
+        IDraw3DContext c = b.CreateContext("c", "");
+        a.AddFrameSource(f => f.Line(Vector3.Zero, Vector3.UnitX));
+        c.AddFrameSource(f => { f.Line(Vector3.UnitX, Vector3.Zero); f.Line(Vector3.Zero, Vector3.UnitY); throw new InvalidOperationException("boom"); });
+        FramePacket p = Build(b);
+        Assert.Equal(1, p.ItemCount);
+        Assert.Equal(p.LineCount / 4, p.Items[0].Count);   // items cover recorded segments only
+        Assert.Equal(1, p.Items[0].Count);
+    }
+
+    [Fact]
+    public void same_style_draws_of_two_sources_stay_separate_items() {
+        var b = new FrameBuilder();
+        b.CreateContext("a", "").AddFrameSource(f => f.Line(Vector3.Zero, Vector3.UnitX));
+        b.CreateContext("c", "").AddFrameSource(f => f.Line(Vector3.UnitX, Vector3.UnitY));
+        FramePacket p = Build(b);
+        Assert.Equal(2, p.ItemCount);
+        Assert.Equal(1, p.Items[0].Count);
+        Assert.Equal(1, p.Items[1].Count);
+    }
+
+    [Fact]
     public void disposed_source_stops() {
         var b = new FrameBuilder();
         IDraw3DContext c = b.CreateContext("t", "");

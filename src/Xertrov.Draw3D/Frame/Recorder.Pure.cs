@@ -81,6 +81,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private Vector4 _shape;          // plates: corner, border, stripe (px)
     private int _triPhase;
     private bool _triSkip;
+    private int _firstItem;          // the packet's item count at Begin: items before it belong to earlier sources
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
 
     /// <summary>Starts recording into <paramref name="packet"/> (appending to what it holds).</summary>
@@ -91,6 +92,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _limits = limits;
         _ids = ids;
         _order = order;
+        _firstItem = packet.ItemCount;   // never merge into an item of an earlier source (core review r1 finding 1)
         _styles.Clear();
         _transforms.Clear();
         _transform = Matrix4x4.Identity;
@@ -237,7 +239,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         if (_key.Depth == DepthMode.XRay) {
             PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
             Color4 dim = Color4.Rgba(1, 1, 1, _xrayAlpha);
-            if (_p.ItemCount >= 2 && Continues(_p.Items[_p.ItemCount - 2], hidden, dim) && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
+            if (_p.ItemCount - 2 >= _firstItem && Continues(_p.Items[_p.ItemCount - 2], hidden, dim) && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
                 Extend(ref _p.Items[_p.ItemCount - 2], count, c);
                 Extend(ref _p.Items[_p.ItemCount - 1], count, c);
                 return;
@@ -246,7 +248,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Add(_key, _start, count, -1, Matrix4x4.Identity, c, Color4.White);
             return;
         }
-        if (_p.ItemCount >= 1 && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
+        if (_p.ItemCount - 1 >= _firstItem && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
             Extend(ref _p.Items[_p.ItemCount - 1], count, c);
             return;
         }

@@ -6,6 +6,13 @@ using Xunit;
 namespace Xertrov.Draw3D.Tests;
 
 public class PacketPoolTests {
+    /// <summary>What the render callback does: take the packet by its token, then finish with it.</summary>
+    private static void Render(PacketPool pool, FramePacket p) {
+        FramePacket? taken = pool.TakeForRender(PacketPool.Serial(PacketPool.Token(p.Serial)));
+        Assert.Same(p, taken);
+        pool.Rendered(p);
+    }
+
     [Fact]
     public void queued_packet_is_never_rented() {
         var pool = new PacketPool();
@@ -18,7 +25,7 @@ public class PacketPoolTests {
         Assert.NotSame(a, c);
         Assert.NotSame(b, c);
         Assert.Equal(3, pool.Count);
-        pool.Rendered(a);
+        Render(pool, a);
         pool.Unused(c);
         FramePacket d = pool.Rent();
         Assert.True(ReferenceEquals(d, a) || ReferenceEquals(d, c));
@@ -46,7 +53,7 @@ public class PacketPoolTests {
         void Cycle(long f) {
             FramePacket p = pool.Rent();
             pool.Queued(p, f);
-            pool.Rendered(p);
+            Render(pool, p);
         }
         Cycle(0);
         long before = GC.GetAllocatedBytesForCurrentThread();
@@ -66,8 +73,50 @@ public class PacketPoolTests {
         Assert.Equal(PacketState.Free, pool.StateOf(a));
         Assert.Equal(1, pool.Reclaimed);
         // a late callback for a reclaimed packet is counted, not trusted
-        pool.Rendered(a);
+        Assert.Null(pool.TakeForRender(PacketPool.Serial(PacketPool.Token(a.Serial))));
         Assert.Equal(1, pool.Strays);
+    }
+
+    [Fact]
+    public void a_late_callback_never_touches_the_packet_rented_again() {
+        // core review r1 finding 2 (probe p25): reclaim, rent the same packet, queue it again, then the late
+        // frame-10 callback arrives; it must not draw or free the frame-13 packet
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        nint oldToken = PacketPool.Token(a.Serial);
+        pool.Queued(a, 10);
+        pool.ReclaimStale(13);
+        FramePacket again = pool.Rent();
+        Assert.Same(a, again);
+        pool.Queued(a, 13);
+        Assert.Null(pool.TakeForRender(PacketPool.Serial(oldToken)));
+        Assert.Equal(PacketState.Queued, pool.StateOf(a));
+        Assert.Equal(1, pool.Strays);
+        Assert.NotSame(a, pool.Rent());   // still queued for frame 13: not handed out
+        Render(pool, a);                  // the frame-13 callback still works
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+    }
+
+    [Fact]
+    public void a_packet_being_rendered_is_never_reclaimed() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 10);
+        Assert.Same(a, pool.TakeForRender(PacketPool.Serial(PacketPool.Token(a.Serial))));
+        pool.ReclaimStale(10 + 10 * PacketPool.STALE_FRAMES);
+        Assert.Equal(PacketState.Rendering, pool.StateOf(a));
+        pool.Rendered(a);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(0, pool.Reclaimed);
+    }
+
+    [Fact]
+    public void tokens_are_never_zero_and_round_trip() {
+        Assert.Equal(5L, PacketPool.Serial(PacketPool.Token(5)));
+        Assert.Equal(0xFFFF_FFFFL, PacketPool.Serial(PacketPool.Token(0xFFFF_FFFFL)));
+        Assert.Equal(7L, PacketPool.Serial(PacketPool.Token(0x1_0000_0007L)));   // low 32 bits
+        var pool = new PacketPool();
+        for (int i = 0; i < 100; i++) { FramePacket p = pool.Rent(); Assert.NotEqual(0, PacketPool.Token(p.Serial)); pool.Unused(p); }
     }
 
     [Fact]
@@ -75,6 +124,7 @@ public class PacketPoolTests {
         var pool = new PacketPool();
         FramePacket a = pool.Rent();
         pool.Queued(a, 5);
+        Assert.Same(a, pool.TakeForRender(PacketPool.Serial(PacketPool.Token(a.Serial))));
         Assert.True(pool.HoldForOverlay(a));
         Assert.Equal(PacketState.Overlay, pool.StateOf(a));
         Assert.NotSame(a, pool.Rent());   // a held packet is never handed out
@@ -92,6 +142,7 @@ public class PacketPoolTests {
         var pool = new PacketPool();
         FramePacket a = pool.Rent();
         pool.Queued(a, 5);
+        Assert.Same(a, pool.TakeForRender(PacketPool.Serial(PacketPool.Token(a.Serial))));
         Assert.True(pool.HoldForOverlay(a));
         pool.ReclaimStale(5 + PacketPool.STALE_FRAMES);
         Assert.Equal(PacketState.Free, pool.StateOf(a));
@@ -104,7 +155,7 @@ public class PacketPoolTests {
     }
 
     [Fact]
-    public void holding_a_packet_that_was_not_queued_is_a_stray() {
+    public void holding_a_packet_that_is_not_being_rendered_is_a_stray() {
         var pool = new PacketPool();
         FramePacket a = pool.Rent();
         Assert.False(pool.HoldForOverlay(a));
@@ -121,14 +172,15 @@ public class PacketPoolTests {
     [Fact]
     public void concurrent_build_and_render_never_tear() {
         var pool = new PacketPool();
-        var queue = new System.Collections.Concurrent.BlockingCollection<(FramePacket p, long expect)>(4);
+        var queue = new System.Collections.Concurrent.BlockingCollection<(nint token, long expect)>(4);
         Exception? error = null;
         int checkedCount = 0;
         var render = new Thread(() => {
             try {
-                foreach ((FramePacket p, long expect) in queue.GetConsumingEnumerable()) {
-                    if (p.Update != expect || pool.StateOf(p) != PacketState.Queued) {
-                        throw new InvalidOperationException($"torn packet: {p.Update} != {expect}");
+                foreach ((nint token, long expect) in queue.GetConsumingEnumerable()) {
+                    FramePacket? p = pool.TakeForRender(PacketPool.Serial(token));
+                    if (p == null || p.Update != expect) {
+                        throw new InvalidOperationException($"torn packet: {p?.Update} != {expect}");
                     }
                     Thread.SpinWait(50);
                     if (p.Update != expect) { throw new InvalidOperationException("written while queued"); }
@@ -142,7 +194,7 @@ public class PacketPoolTests {
             FramePacket p = pool.Rent();
             p.Update = i;
             pool.Queued(p, i);
-            queue.Add((p, i));
+            queue.Add((PacketPool.Token(p.Serial), i));
         }
         queue.CompleteAdding();
         render.Join();

@@ -46,3 +46,7 @@ change.
   rectangle of the window (an ImGui draw-list callback in Fahrenheit's Present; no back-buffer reference is kept).
   It used to be recorded and never drawn. `TextStyle.Layer` puts text and labels on any layer.
 - `IDraw3DCamera.OutputRect` is in window pixels (it was letterboxed into the 3D target's size).
+- Fixed: a render callback that ran after its packet was reclaimed could free the packet while it was queued again
+  (the callback's token is now the packet's serial; the pool ignores a stale one, and a packet being drawn is never
+  reclaimed; no GC handle per frame); a source that threw could leave an earlier source's merged item covering
+  vertices it no longer had (items never merge across sources).

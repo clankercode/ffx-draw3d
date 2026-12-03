@@ -12,12 +12,16 @@ internal enum PacketState {
     Overlay = 3,
     /// <summary>The Overlay layer is drawing it (render thread, inside Present); never reclaimed.</summary>
     OverlayDrawing = 4,
+    /// <summary>Its render callback is drawing it (render thread); never reclaimed.</summary>
+    Rendering = 5,
 }
 
-/// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Free (render
-///     callback), or → Overlay (render callback, the packet has Overlay items) → Free (Present). A queued or overlay
-///     packet is never handed out again until the render thread freed it or it is reclaimed as stale (its command list
-///     was dropped, or no Present drew it). The pool grows when nothing is free and never shrinks.</summary>
+/// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Rendering (render
+///     callback) → Free, or → Overlay (the packet has Overlay items) → OverlayDrawing (Present) → Free. A queued or
+///     overlay packet is never handed out again until the render thread freed it or it is reclaimed as stale (its
+///     command list was dropped, or no Present drew it); a packet the render thread is drawing is never reclaimed. The
+///     render callback finds its packet by serial, so a late callback never touches a packet rented again. The pool
+///     grows when nothing is free and never shrinks.</summary>
 internal sealed class PacketPool {
     /// <summary>Frames after which a queued packet whose callback never ran counts as dropped. The render thread
     ///     plays frame N while the main thread records N+1, and <c>syncRender</c> separates frames, so a callback that
@@ -56,7 +60,8 @@ internal sealed class PacketPool {
     private FramePacket Take(Slot s) {
         s.State = PacketState.Building;
         s.Packet.Reset();
-        s.Packet.Serial = ++_serial;
+        if ((uint)++_serial == 0) { ++_serial; }   // a serial's low 32 bits are its callback token: never 0
+        s.Packet.Serial = _serial;
         return s.Packet;
     }
 
@@ -69,34 +74,58 @@ internal sealed class PacketPool {
         }
     }
 
+    /// <summary>The render callback's data word for a packet serial: its low 32 bits (x86 pointer size; never 0, see
+    ///     Take). A token repeats only after 2^32 packets.</summary>
+    public static nint Token(long serial) => (nint)(int)(uint)serial;
+
+    /// <summary>The serial a callback token names, matched against the low 32 bits of each slot's serial.</summary>
+    public static long Serial(nint token) => (long)(uint)(int)token;
+
+    /// <summary>The queue call failed after <see cref="Queued"/>: Queued → Free (main thread).</summary>
+    public void Unqueue(FramePacket p) {
+        lock (_lock) {
+            Slot s = Find(p);
+            if (s.State == PacketState.Queued) { s.State = PacketState.Free; }
+        }
+    }
+
     /// <summary>The packet was built but not queued (empty, or the queue call failed).</summary>
     public void Unused(FramePacket p) {
         lock (_lock) { Find(p).State = PacketState.Free; }
     }
 
-    /// <summary>The render callback finished with the packet (render thread).</summary>
-    public void Rendered(FramePacket p) {
+    /// <summary>The render callback for the packet queued with <paramref name="serial"/> starts (render thread):
+    ///     Queued → Rendering, which stale reclaim leaves alone. The callback's token is the serial, not the packet, so
+    ///     a late callback whose packet was reclaimed and handed out again (a new serial) finds nothing: null, counted
+    ///     as a stray, and it must draw nothing (core review r1 finding 2).</summary>
+    public FramePacket? TakeForRender(long serial) {
         lock (_lock) {
             foreach (Slot s in _slots) {
-                if (!ReferenceEquals(s.Packet, p)) { continue; }
+                if ((s.Packet.Serial & 0xFFFF_FFFF) != serial) { continue; }
                 if (s.State != PacketState.Queued) { break; }
-                s.State = PacketState.Free;
-                return;
+                s.State = PacketState.Rendering;
+                return s.Packet;
             }
+            Strays++;
+            return null;
+        }
+    }
+
+    /// <summary>The render callback finished with the packet it took (render thread): Rendering → Free.</summary>
+    public void Rendered(FramePacket p) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s != null && s.State == PacketState.Rendering) { s.State = PacketState.Free; return; }
             Strays++;
         }
     }
 
-    /// <summary>The render callback drew the world layers and keeps the packet for the Overlay layer (render thread).
-    ///     False (and nothing changes) when the packet was not queued: it was reclaimed meanwhile.</summary>
+    /// <summary>The render callback drew the world layers and keeps the packet it took for the Overlay layer (render
+    ///     thread): Rendering → Overlay. False (and a stray) when it is not the callback's packet.</summary>
     public bool HoldForOverlay(FramePacket p) {
         lock (_lock) {
-            foreach (Slot s in _slots) {
-                if (!ReferenceEquals(s.Packet, p)) { continue; }
-                if (s.State != PacketState.Queued) { break; }
-                s.State = PacketState.Overlay;
-                return true;
-            }
+            Slot? s = FindOrNull(p);
+            if (s != null && s.State == PacketState.Rendering) { s.State = PacketState.Overlay; return true; }
             Strays++;
             return false;
         }
