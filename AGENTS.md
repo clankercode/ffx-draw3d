@@ -42,7 +42,11 @@ Lessons for other mod authors (render thread, state, the JIT trap) go in `docs/m
 - Live tests run on scratch `tmc` instances only (never instance 21), with `--holder ffx-draw3d --note ...`; test
   spots are reached by save, `goto_room` or `battle.start`; screenshots with `import -silent`. Stop the instance when
   done.
-- Git is local (no remote yet). Commits by Max Kaye <m@xk.io>, no AI attribution or co-author lines.
+- The upstream is `origin`, github.com/clankercode/ffx-draw3d. Push `main` after each feature merges into it. Commits
+  by Max Kaye <m@xk.io>, no AI attribution or co-author lines. Any GitHub issue, PR or comment starts "Posted by an AI
+  agent on behalf of Max (XertroV)."
+- The promo site (`site/`) is not hosted yet: `.github/workflows/pages.yml` runs only by hand until GitHub Pages and
+  its domain are set up (Max's call).
 
 ## Build and test
 
