@@ -10,7 +10,7 @@ Lessons for other mod authors (render thread, state, the JIT trap) go in `docs/m
 
 ## Where things live
 
-- `src/Xertrov.Draw3D/`: `Api/` (public, additive only), `Math/`, `Geometry/`, `Text/`, `Frame/` (pure, tested on
+- `src/Xertrov.Draw3D/`: `Api/` (public, additive only), `Maths/`, `Geometry/`, `Text/`, `Frame/` (pure, tested on
   Linux), `Imaging/`, `Interop/` (draw3d's own raw D3D11/WIC COM calls), `Game/` (addresses, delegations, camera and
   anchor reads), `Render/` (render-thread backend), `Shaders/` (HLSL + generated DXBC), `Draw3DModule*.cs`.
 - `tests/Xertrov.Draw3D.Tests/`: xunit over every `*.Pure.cs` plus source-scan rules. `tests/jitcheck/`: the x86 JIT
