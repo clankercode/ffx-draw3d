@@ -39,7 +39,10 @@ by the scenery in front of them.*
   | The demo scene in a battle | 137 / 7 932 | 0.77 ms | 0.12 ms | 0.04 ms |
   | Stress test: 10 000 lines and 1 000 shapes | 681 / 116 556 | 1.6–2.3 ms | 0.35–0.58 ms | 0.24 ms |
 
-  The game kept its 60 fps in every case. Most of the demo's build time is its own geometry (spheres, spirals,
+  The game kept its 60 fps in every case. The stress row shows the earlier live build; after the recorder
+  optimisation, the same animated workload builds in **0.70 ms** with separate `Line` calls or **0.45 ms** with
+  `Lines(span)` offline (Proton x86, .NET 10.0.15, best of five warm batches of 150 frames; live recheck pending).
+  Most of the demo's build time is its own geometry (spheres, spirals,
   grids); a mod pays for what it draws.
 - **Safe to switch off.** Turn it off in the settings and every drawing disappears at once; mods that use it keep
   working.

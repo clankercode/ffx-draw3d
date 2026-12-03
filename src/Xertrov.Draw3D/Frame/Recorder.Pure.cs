@@ -1,5 +1,6 @@
 using Xertrov.Draw3D.Render;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Geometry;
 using Xertrov.Draw3D.Text;
@@ -151,6 +152,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         float.IsFinite(m.M31) && float.IsFinite(m.M32) && float.IsFinite(m.M33) && float.IsFinite(m.M34) &&
         float.IsFinite(m.M41) && float.IsFinite(m.M42) && float.IsFinite(m.M43) && float.IsFinite(m.M44);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool Ok(Vector3 v) => Shapes.Finite(v);
     private static bool Positive(float f) => f > 0 && float.IsFinite(f);
     private static Anchor? Anc(Anchor a) => a.Kind == AnchorKind.Position ? null : a;
@@ -176,6 +178,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     /// <summary>A position through the transform stack (full for world positions, rotation and scale only for
     ///     positions relative to an anchor), then shifted by the anchor scope's offset.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3 X(Vector3 p) =>
         (_identity ? p : _anchored ? Vector3.TransformNormal(p, _transform) : Vector3.Transform(p, _transform)) + _shift;
 
@@ -306,6 +309,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         return false;
     }
 
+    private int RemainingVertices() => Math.Max(0, Math.Max(0, _limits.MaxVertices) - _p.TotalVertices);
+
     // ---------------- emitters ----------------
 
     void ILineSink.Segment(Vector3 a, Vector3 b) => Seg(X(a), X(b), 0f, 0f, 0f);
@@ -319,16 +324,54 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         if (_skip || !Ok(a) || !Ok(b) || a == b || !Room(4)) { return; }
         int n = _p.LineCount;
         FramePacket.Grow(ref _p.Lines, n + 4);
-        // the hot path (10 000 lines a frame): one bounds check, the four corners written in place
-        Span<LineVert> v = _p.Lines.AsSpan(n, 4);
+        WriteSegment(_p.Lines.AsSpan(n, 4), a, b, dashA, dashB, dashLength, rgbaA, rgbaB);
+        _p.LineCount = n + 4;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteSegment(Span<LineVert> v, Vector3 a, Vector3 b, float dashA, float dashB, float dashLength, uint rgbaA, uint rgbaB) {
         // the side flips with the end, so both ends agree on which side of the segment a corner is
         Lv(ref v[0], a, b, +1, dashA, dashLength, rgbaA);
         Lv(ref v[1], a, b, -1, dashA, dashLength, rgbaA);
         Lv(ref v[2], b, a, -1, dashB, dashLength, rgbaB);
         Lv(ref v[3], b, a, +1, dashB, dashLength, rgbaB);
-        _p.LineCount = n + 4;
     }
 
+    // Empty edges means adjacent points; otherwise draw pairs of point indices (a box).
+    private void ShapeLines(Span<Vector3> points, ReadOnlySpan<byte> edges = default) {
+        int segments = edges.IsEmpty ? points.Length - 1 : edges.Length / 2;
+        int capacity = Math.Min(segments, RemainingVertices() / 4);
+        int first = _p.LineCount;
+        FramePacket.Grow(ref _p.Lines, first + capacity * 4);
+        Span<LineVert> output = _p.Lines.AsSpan(first, capacity * 4);
+        for (int i = 0; i < points.Length; i++) { points[i] = X(points[i]); }
+        int written = 0, dropped = 0;
+        for (int i = 0; i < segments; i++) {
+            Vector3 a = points[edges.IsEmpty ? i : edges[i * 2]];
+            Vector3 b = points[edges.IsEmpty ? i + 1 : edges[i * 2 + 1]];
+            // A finite input can still overflow or collapse after tessellation or transformation.
+            if (!Ok(a) || !Ok(b) || a == b) { continue; }
+            if (written == output.Length) { dropped += 4; continue; }
+            WriteSegment(output.Slice(written, 4), a, b, 0, 0, 0, _rgba, _rgba);
+            written += 4;
+        }
+        _p.LineCount += written;
+        _p.Dropped += dropped;
+    }
+
+    private void ShapeArc(Vector3 centre, float radius, Vector3 normal, Vector3 start, float sweep, int segments) {
+        if (_skip) { return; }
+        Span<Vector3> points = stackalloc Vector3[segments + 1];
+        Shapes.ArcPoints(points, centre, radius, normal, start, sweep);
+        ShapeLines(points);
+    }
+
+    private void ShapeCircle(Vector3 centre, float radius, Vector3 normal, int segments) {
+        Shapes.Basis(normal, out Vector3 start, out _);
+        ShapeArc(centre, radius, normal, start, MathF.Tau, segments);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Lv(ref LineVert v, Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) {
         v.P = p; v.Other = other; v.Side = side; v.Width = _width; v.Rgba = rgba; v.DepthBias = _bias; v.Anchor = _anchor;
         v.Dash = new Vector2(dash, dashLength);
@@ -526,7 +569,11 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void WireBox(Matrix4x4 transform, Vector3 halfExtents, DrawStyle style) {
         if (!Finite(transform) || !Ok(halfExtents)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        Shapes.WireBox(this, transform, Vector3.Abs(halfExtents));
+        if (!_skip) {
+            Span<Vector3> points = stackalloc Vector3[8];
+            Shapes.BoxCorners(points, transform, Vector3.Abs(halfExtents));
+            ShapeLines(points, Shapes.BoxEdges);
+        }
         EndItem(transform.Translation);
     }
 
@@ -534,7 +581,10 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void WireSphere(Vector3 centre, float radius, DrawStyle style) {
         if (!Ok(centre) || !Positive(radius)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        Shapes.WireSphere(this, centre, radius);
+        int segments = Shapes.Segments(radius);
+        ShapeCircle(centre, radius, Vector3.UnitX, segments);
+        ShapeCircle(centre, radius, Vector3.UnitY, segments);
+        ShapeCircle(centre, radius, Vector3.UnitZ, segments);
         EndItem(centre);
     }
 
@@ -543,7 +593,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         if (!Ok(centre) || !Ok(normal) || !Positive(radius)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, IsFlat(normal), null);
         FlatLines(normal);
-        Shapes.Circle(this, centre, radius, normal, Shapes.Segments(radius));
+        ShapeCircle(centre, radius, normal, Shapes.Segments(radius));
         EndItem(centre);
     }
 
@@ -556,7 +606,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         int segments = Math.Max(2, (int)MathF.Ceiling(Shapes.Segments(radius) * MathF.Abs(sweep) / MathF.Tau));
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, IsFlat(normal), null);
         FlatLines(normal);
-        Shapes.Arc(this, centre, radius, normal, startDirection, sweep, segments);
+        ShapeArc(centre, radius, normal, startDirection, sweep, segments);
         EndItem(centre);
     }
 
@@ -667,8 +717,39 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Disc(Vector3 centre, float radius, Vector3 normal, DrawStyle style) {
         if (!Ok(centre) || !Ok(normal) || !Positive(radius)) { Reject(); return; }
         BeginItem(style, StreamKind.Triangles, ShaderKind.Color, false, IsFlat(normal), null);
-        Shapes.Disc(this, centre, radius, normal);
+        if (!_skip) { DiscFan(centre, radius, normal); }
         EndItem(centre);
+    }
+
+    private void DiscFan(Vector3 centre, float radius, Vector3 normal) {
+        // Match Sector's full-turn count, and drop only whole triangles.
+        int segments = Shapes.SectorSegments(radius, MathF.Tau);
+        int count = Math.Min(segments, RemainingVertices() / 3);
+        _p.Dropped += (segments - count) * 3;
+        if (count == 0) { return; }
+        FramePacket.Grow(ref _p.Tris, _p.TriCount + count * 3);
+        Span<MeshVert> output = _p.Tris.AsSpan(_p.TriCount, count * 3);
+        Shapes.SectorBasis(normal, Vector3.Zero, out Vector3 n, out Vector3 u, out Vector3 v);
+        Vector3 tn = _identity ? n : Vector3.TransformNormal(n, _transform);
+        var middle = new MeshVert {
+            P = X(centre), N = Shapes.SafeNormal(tn, UP), Uv = new Vector2(0.5f), Rgba = _rgba, Anchor = _anchor, DepthBias = _bias,
+        };
+        ReadOnlySpan<Vector2> ring = Shapes.Ring(segments);
+        MeshVert next = DiscVertex(middle, centre, radius, u, v, ring[0]);
+        for (int i = 0; i < output.Length; i += 3) {
+            MeshVert last = next;
+            next = DiscVertex(middle, centre, radius, u, v, ring[i / 3 + 1]);
+            output[i] = middle;
+            output[i + 1] = last;
+            output[i + 2] = next;
+        }
+        _p.TriCount += output.Length;
+    }
+
+    private MeshVert DiscVertex(MeshVert vertex, Vector3 centre, float radius, Vector3 u, Vector3 v, Vector2 cs) {
+        vertex.P = X(Shapes.RimPoint(centre, radius, u, v, cs));
+        vertex.Uv = Shapes.DiscUv(cs);
+        return vertex;
     }
 
     public void Sector(Vector3 centre, float radius, Vector3 startDirection, float sweepRadians, DrawStyle style) {
