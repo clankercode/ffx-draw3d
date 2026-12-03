@@ -22,6 +22,9 @@ by the scenery in front of them.*
   with the game's screen fades. A separate overlay layer draws over everything, for debug readouts.
 - **Glued to characters.** Markers and tags can follow the player, party members and enemies. With a frame-rate
   unlocker they follow the smoothly moving model at 60 fps and above, not the game's 30 Hz ticks.
+- **Textures and models.** Mods load PNG, TGA and DDS images from their own folder (or make them in memory) and build
+  meshes, then draw them lit and textured as solid models, billboards and icons. Loading happens in the background,
+  so the game never waits for it.
 - **Everywhere the game draws 3D.** Fields, pre-rendered rooms, battles (summons and Overdrives included) and
   in-engine story scenes, at any resolution, and together with [Widerscreen](https://github.com/clankercode/ffx-widerscreen)
   on wide and tall screens.
@@ -52,7 +55,8 @@ by the scenery in front of them.*
 - **Windows or Linux.** draw3d has only been tested on Linux with Steam Proton (DXVK). It should work on native
   Windows (Direct3D 11), and reports are welcome.
 
-draw3d needs nothing besides Fahrenheit: its shaders and its text font are built into the DLL.
+draw3d needs nothing besides Fahrenheit: its shaders and its text font are built into the DLL, and it decodes PNG,
+TGA and DDS images itself (JPEG and BMP through Windows' own decoder).
 
 ## Install
 
