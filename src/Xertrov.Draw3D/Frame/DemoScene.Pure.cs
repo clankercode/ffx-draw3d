@@ -37,6 +37,19 @@ internal static class DemoScene {
         for (int i = 0; i < path.Length; i++) { path[i] = new Vector3(MathF.Sin(i * 0.9f) * 20, -1, 25 + i * 20); }
         f.Path(path, new DashStyle { On = 5, Off = 3, Offset = f.TimeMs * 0.01f }, DrawStyle.Of(Color4.White, 3));   // marching
 
+        // a spiral of 120 motes rising around the yellow marker: one draw, 2..12 px on screen
+        Span<BillboardInstance> motes = stackalloc BillboardInstance[120];
+        float t = f.TimeMs * 0.001f;
+        for (int i = 0; i < motes.Length; i++) {
+            float u = (float)i / motes.Length;
+            float a = u * MathF.Tau * 4 + t;
+            motes[i] = new BillboardInstance {
+                Position = new Vector3(40 + MathF.Cos(a) * (4 + 6 * u), -2 - 34 * u, MathF.Sin(a) * (4 + 6 * u)),
+                Size = 0.7f, Color = Color4.Rgba(1f, 0.8f + 0.2f * u, 0.3f + 0.6f * u, 0.55f), Rotation = a * 3,
+            };
+        }
+        f.Billboards(motes, new DrawStyle { Size = SizeMode.World, MinPixels = 2, MaxPixels = 12, Blend = BlendMode.Additive });
+
         // soft points in a ring above the player
         for (int i = 0; i < 8; i++) {
             float a = i * MathF.Tau / 8 + f.TimeMs * 0.001f;

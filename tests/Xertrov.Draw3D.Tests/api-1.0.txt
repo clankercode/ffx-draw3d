@@ -23,6 +23,12 @@ T ApiVersion static class
 M ApiVersion const int Major
 M ApiVersion const int Minor
 M ApiVersion string Text { get;  }
+T BillboardInstance struct : System.IEquatable<BillboardInstance>
+M BillboardInstance Color4 Color { get; init; }
+M BillboardInstance System.Numerics.Vector3 Position { get; init; }
+M BillboardInstance float Rotation { get; init; }
+M BillboardInstance float Size { get; init; }
+M BillboardInstance bool Equals(BillboardInstance)
 T BlendMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 M BlendMode Alpha = 0
 M BlendMode Opaque = 1
@@ -83,6 +89,8 @@ M DrawStyle DepthMode Depth { get; init; }
 M DrawStyle float? DepthBias { get; init; }
 M DrawStyle Layer? Layer { get; init; }
 M DrawStyle Lighting Lighting { get; init; }
+M DrawStyle float MaxPixels { get; init; }
+M DrawStyle float MinPixels { get; init; }
 M DrawStyle SizeMode Size { get; init; }
 M DrawStyle float Softness { get; init; }
 M DrawStyle IDraw3DTexture? Texture { get; init; }
@@ -138,6 +146,7 @@ M IDraw3DFrame void Beacon(System.Numerics.Vector3, float)
 M IDraw3DFrame void Beacon(System.Numerics.Vector3, float, DrawStyle)
 M IDraw3DFrame void Billboard(Anchor, float, DrawStyle)
 M IDraw3DFrame void Billboard(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Billboards(System.ReadOnlySpan<BillboardInstance>, DrawStyle)
 M IDraw3DFrame void Box(System.Numerics.Matrix4x4, System.Numerics.Vector3, DrawStyle)
 M IDraw3DFrame void Box(System.Numerics.Vector3, System.Numerics.Vector3)
 M IDraw3DFrame void Box(System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)

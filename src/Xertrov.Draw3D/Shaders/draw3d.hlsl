@@ -28,6 +28,7 @@ cbuffer Item : register(b2) {
     float  Pulse;              // 1 = pulse the alpha
     float3 Plane;              // world-width lines of a flat shape: the plane's unit normal (else 0)
     float4 Extra;              // x: lines: the dash gap (world units); points: softness 0..1
+                               // y, z: world-size items: min and max on-screen size in pixels (0 = none)
 };
 
 Texture2D Tex : register(t0);
@@ -60,6 +61,15 @@ float4 clip_near(float4 p, float4 o) {
 }
 
 float4 cull_vertex() { return float4(0, 0, 0, -1); }   // outside every clip plane: the primitive is dropped
+
+// the factor that brings an on-screen size of size_px into [Extra.y, Extra.z] (0 = no limit on that side)
+float clamp_scale(float size_px) {
+    if (size_px <= 1e-6) { return 1.0; }
+    float s = size_px;
+    if (Extra.y > 0) { s = max(s, Extra.y); }
+    if (Extra.z > 0) { s = min(s, Extra.z); }
+    return s / size_px;
+}
 
 float pulse_alpha(float on) {
     return on > 0.5 ? (0.78 + 0.22 * sin(Time * 4.0)) : 1.0;
@@ -136,6 +146,7 @@ LineOut vs_line(LineIn i) {
         }
     }
     float line_px = i.width > 0 ? i.width * PixelScale : -i.width * FocalY * Viewport.y * 0.5 / p.w;
+    if (i.width < 0) { line_px *= clamp_scale(line_px); }
     float half_px = max(line_px, 1.0) * 0.5 + 0.5;         // at least 1 px, + 0.5 px for the anti-aliased fringe
     o.edge = float2(g * half_px, half_px);
     o.rgba.a *= saturate(line_px);                          // sub-pixel lines fade instead of thinning
@@ -187,6 +198,9 @@ QuadOut vs_quad(QuadIn i) {
     float2 px;
     if (i.mode > 0.5) {
         px = i.offset * FocalY * Viewport.y * 0.5 / p.w;   // world units at this distance
+        // the square's on-screen size: world-size quads are centred squares, so the corner distance is half the
+        // size times sqrt(2) whatever the rotation
+        px *= clamp_scale(length(i.offset) * 1.41421356 * FocalY * Viewport.y * 0.5 / p.w);
     } else {
         px = i.offset * PixelScale;
     }

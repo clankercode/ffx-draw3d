@@ -544,6 +544,43 @@ public class RecorderTests {
     }
 
     [Fact]
+    public void billboards_record_one_item_with_a_quad_each() {
+        (Recorder r, FramePacket p) = New();
+        BillboardInstance[] motes = [
+            new() { Position = A, Size = 2, Color = Color4.Red },
+            new() { Position = B, Size = 4, Color = Color4.Green, Rotation = MathF.PI / 2 },
+            new() { Position = new Vector3(float.NaN), Size = 1, Color = Color4.White },   // rejected
+            new() { Position = A, Size = 0, Color = Color4.White },                         // size 0 = the style's
+        ];
+        r.Billboards(motes, new DrawStyle { Size = SizeMode.World, Thickness = 3 });
+        Assert.Equal(1, p.ItemCount);
+        Assert.Equal(3 * 4, p.QuadCount);
+        Assert.Equal(1, p.Rejected);
+        Assert.Equal(3, p.Items[0].Count);
+        Assert.All(p.Quads[..12], q => Assert.Equal(1f, q.Mode));                   // world units
+        Assert.Equal(new Vector2(-1, -1), p.Quads[0].Offset);                      // half of size 2
+        Assert.Equal(Color4.Red.ToRgba8(), p.Quads[0].Rgba);
+        // rotated a quarter turn: the corner (-2, -2) goes to (2, -2) (x right, y down on screen)
+        Vector2 c = p.Quads[4].Offset;
+        Assert.Equal(2f, c.X, 4);
+        Assert.Equal(-2f, c.Y, 4);
+        Assert.Equal(new Vector2(-1.5f, -1.5f), p.Quads[8].Offset);                // the style's thickness 3
+    }
+
+    [Fact]
+    public void min_and_max_pixels_reach_the_item() {
+        (Recorder r, FramePacket p) = New();
+        r.Billboard(A, 2, new DrawStyle { Size = SizeMode.World, MinPixels = 3, MaxPixels = 40 });
+        Assert.Equal(new Vector2(3, 40), p.Items[0].PixelClamp);
+        r.Line(A, B, new DrawStyle { Size = SizeMode.World, Thickness = 0.5f, MinPixels = 1, MaxPixels = float.NaN });
+        Assert.Equal(new Vector2(1, 0), p.Items[1].PixelClamp);                  // not finite: no limit
+        r.Line(A, B, new DrawStyle { Size = SizeMode.World, Thickness = 0.5f, MinPixels = 9, MaxPixels = 4 });
+        Assert.Equal(new Vector2(9, 9), p.Items[2].PixelClamp);                  // max below min: max = min
+        r.Line(A, B, new DrawStyle { Thickness = 2, MinPixels = 5 });
+        Assert.Equal(Vector2.Zero, p.Items[3].PixelClamp);                       // pixel sizes are not clamped
+    }
+
+    [Fact]
     public void frame_info_is_exposed() {
         var r = new Recorder();
         r.Begin(new FramePacket(), Recorder.NullCamera.Instance, new FrameInfo(false, 0, 0.008f, 0), RecorderLimits.Default, null, 0);

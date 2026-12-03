@@ -188,6 +188,10 @@ public interface IDraw3DFrame {
     void Billboard(Vector3 centre, float size, DrawStyle style);
     /// <inheritdoc cref="Billboard(Vector3, float, DrawStyle)"/>
     void Billboard(Anchor centre, float size, DrawStyle style);
+    /// <summary>Many camera-facing squares in one draw (particles, motes): each with its own position, size (pixels
+    ///     or world units per the style; 0 or less = the style's thickness), colour (multiplied by the style's) and
+    ///     rotation on screen. No allocation.</summary>
+    void Billboards(ReadOnlySpan<BillboardInstance> items, DrawStyle style);
     /// <summary>A camera-facing texture <paramref name="sizePx"/> pixels tall (aspect kept), on the AfterPost layer
     ///     by default.</summary>
     void Icon(Vector3 position, IDraw3DTexture texture, float sizePx);

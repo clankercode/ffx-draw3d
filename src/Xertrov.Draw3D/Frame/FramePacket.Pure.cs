@@ -89,6 +89,8 @@ internal struct DrawItem {
     ///     plane in game space. The vertex shader widens such a line within the plane, in world units, so its depth
     ///     follows the surface it lies on; zero for every other item (screen-space widening).</summary>
     public Vector3 Plane;
+    /// <summary>For world-size items: the on-screen size limits in pixels (min, max; 0 = none).</summary>
+    public Vector2 PixelClamp;
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>

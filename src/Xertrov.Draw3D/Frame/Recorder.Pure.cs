@@ -77,6 +77,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private Vector3 _plane;          // world-width flat shapes: the plane normal (game space), else zero
     private Vector3 _shift;          // added to every position of the item (the anchor scope's offset)
     private float _xrayAlpha = XRAY_DIM;   // the x-ray hidden pass's opacity (DrawStyle.XRayAlpha)
+    private Vector2 _pixelClamp;     // world-size items: on-screen min/max pixels (DrawStyle.MinPixels/MaxPixels)
     private int _triPhase;
     private bool _triSkip;
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
@@ -175,6 +176,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _anchor = Pack.NO_ANCHOR;
         _plane = Vector3.Zero;
         _xrayAlpha = s.XRayAlpha is float xa && float.IsFinite(xa) ? Math.Clamp(xa, 0f, 1f) : XRAY_DIM;
+        _pixelClamp = PixelClamp(s);
         // a merged item's sort centre moves, so a label's plate could sort over its text: screen-space items stay apart
         _noMerge = textLike;
         if (anchor is Anchor a) {
@@ -231,7 +233,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     ///     the current item starts.</summary>
     private bool Continues(in DrawItem prev, in PipelineKey key, Color4 tint) =>
         !_noMerge && prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
-        && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.First + prev.Count == _start;
+        && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.PixelClamp == _pixelClamp
+        && prev.First + prev.Count == _start;
 
     private static void Extend(ref DrawItem item, int count, Vector3 centre) {
         float w = (float)item.Count / (item.Count + count);
@@ -244,7 +247,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _p.Items[_p.ItemCount++] = new DrawItem {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
-            Sequence = _sequence++, Plane = _plane,
+            Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp,
         };
     }
 
@@ -727,6 +730,54 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Seg(X(b + UP * (height * i / STEPS)), X(b + UP * (height * (i + 1) / STEPS)), 0, 0, 0);
         }
         EndItem(b + UP * (height * 0.5f));
+    }
+
+    public void Billboards(ReadOnlySpan<BillboardInstance> items, DrawStyle style) {
+        if (items.Length == 0) { return; }
+        BeginItem(style, StreamKind.Quads, ShaderKind.Color, false, false, null);
+        uint styleRgba = _rgba;
+        float mode = style.Size == SizeMode.World ? 1f : 0f;
+        float fallback = MathF.Abs(_width);
+        Vector3 centre = default;
+        int n = 0;
+        foreach (BillboardInstance b in items) {
+            if (!Ok(b.Position)) { _p.Rejected++; continue; }
+            float size = Positive(b.Size) ? b.Size : fallback;
+            _rgba = Pack.Mul(styleRgba, b.Color.ToRgba8());
+            float rot = float.IsFinite(b.Rotation) ? b.Rotation : 0f;
+            if (rot == 0f) {
+                Quad(b.Position, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, mode);
+            } else {
+                RotatedQuad(b.Position, size * 0.5f, rot, mode);
+            }
+            centre += b.Position;
+            n++;
+        }
+        _rgba = styleRgba;
+        EndItem(n > 0 ? centre / n : items[0].Position);
+    }
+
+    /// <summary>A camera-facing square with its corners rotated by <paramref name="radians"/> on screen.</summary>
+    private void RotatedQuad(Vector3 centre, float half, float radians, float mode) {
+        if (_skip || !Room(4)) { return; }
+        Vector3 c = X(centre);
+        (float sin, float cos) = MathF.SinCos(radians);
+        Vector2 R(float x, float y) => new(x * cos - y * sin, x * sin + y * cos);
+        FramePacket.Grow(ref _p.Quads, _p.QuadCount + 4);
+        Span<QuadVert> q = _p.Quads.AsSpan(_p.QuadCount, 4);
+        q[0] = Qv(c, R(-half, -half), Vector2.Zero, mode);
+        q[1] = Qv(c, R(half, -half), new Vector2(1, 0), mode);
+        q[2] = Qv(c, R(-half, half), new Vector2(0, 1), mode);
+        q[3] = Qv(c, R(half, half), Vector2.One, mode);
+        _p.QuadCount += 4;
+    }
+
+    /// <summary>The on-screen size limits of a world-size style: (min, max) pixels, 0 = none, max at least min.</summary>
+    private static Vector2 PixelClamp(in DrawStyle s) {
+        if (s.Size != SizeMode.World) { return Vector2.Zero; }
+        float min = Positive(s.MinPixels) ? s.MinPixels : 0f, max = Positive(s.MaxPixels) ? s.MaxPixels : 0f;
+        if (max > 0 && max < min) { max = min; }
+        return new Vector2(min, max);
     }
 
     public void Billboard(Vector3 centre, float size, DrawStyle style) => BillboardAt(centre, null, size, style);

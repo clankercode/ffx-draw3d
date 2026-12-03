@@ -37,6 +37,12 @@ public readonly record struct DrawStyle {
     /// <summary>Points: how far in from the edge the fade starts, 0 (a crisp disc) to 1 (soft all the way to the
     ///     centre).</summary>
     public float Softness { get; init; }
+    /// <summary>With <see cref="SizeMode.World"/>: the smallest on-screen size in pixels (a far mote never vanishes);
+    ///     0 or less = none. Applies to billboards, points and line widths.</summary>
+    public float MinPixels { get; init; }
+    /// <summary>With <see cref="SizeMode.World"/>: the largest on-screen size in pixels (a near mote never swells);
+    ///     0 or less = none.</summary>
+    public float MaxPixels { get; init; }
     /// <summary>The style everything starts with (equal to <c>default</c>).</summary>
     public static DrawStyle Default => default;
     /// <summary>The default style in <paramref name="color"/>.</summary>
@@ -119,6 +125,18 @@ public readonly record struct LineVertex {
     public Vector3 Position { get; init; }
     /// <summary>Colour; the style's colour multiplies it.</summary>
     public Color4 Color { get; init; }
+}
+
+/// <summary>One square for <see cref="IDraw3DFrame.Billboards(ReadOnlySpan{BillboardInstance}, DrawStyle)"/>.</summary>
+public readonly record struct BillboardInstance {
+    /// <summary>Centre in game space.</summary>
+    public Vector3 Position { get; init; }
+    /// <summary>Width and height (pixels or world units per the style); 0 or less = the style's thickness.</summary>
+    public float Size { get; init; }
+    /// <summary>Colour; the style's colour multiplies it.</summary>
+    public Color4 Color { get; init; }
+    /// <summary>Rotation on screen in radians (clockwise, as y points down on screen).</summary>
+    public float Rotation { get; init; }
 }
 
 /// <summary>A point for <see cref="IDraw3DFrame.Points(ReadOnlySpan{PointVertex})"/>.</summary>
