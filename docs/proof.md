@@ -5,6 +5,8 @@ What has been shown, how, and what is still open, against the success criteria a
 Proton (DXVK, D3D11 feature level 0xB000) with Fahrenheit alpha12, fps-unlock at 60 fps, reached by save, `goto_room`
 or `battle.start`. Screenshots are in the progress gallery (`~/served-html/ffx-draw3d/progress/`) unless a path is
 given. Game addresses and their confidence are in ff33 `research/ffx/2026-12-03-draw3d-injection.md`.
+`scripts/live/proof-run.sh esc|menu|resize|stress|cost` repeats the Esc, field menu, resize, stress timing and
+callback cost checks on a tmc instance (it restores the settings and load order it changes).
 
 Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 
