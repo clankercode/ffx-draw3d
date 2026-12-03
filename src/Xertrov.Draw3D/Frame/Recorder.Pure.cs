@@ -51,7 +51,6 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private IDraw3DCamera _camera = NullCamera.Instance;
     private FrameInfo _info;
     private int _order;
-    private int _sequence;
     private readonly Stack<DrawStyle> _styles = new();
     private readonly Stack<Matrix4x4> _transforms = new();
     private Matrix4x4 _transform = Matrix4x4.Identity;
@@ -275,7 +274,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _p.Items[_p.ItemCount++] = new DrawItem {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
-            Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
+            Sequence = _p.NextSequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
             Accent = _accent, Shape = _shape,
         };
     }

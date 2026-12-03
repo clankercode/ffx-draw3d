@@ -367,6 +367,7 @@ internal sealed class FrameBuilder {
                 }
                 item.Tint = Mul(item.Tint, tint);
                 item.Order = order;
+                item.Sequence = target.NextSequence++;   // the frame's order, not the object's own recording order
                 target.Items[target.ItemCount++] = item;
             }
         }

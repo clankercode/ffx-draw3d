@@ -148,8 +148,13 @@ internal sealed class FramePacket {
 
     public int TotalVertices => LineCount + QuadCount + TriCount;
 
+    /// <summary>The next <see cref="DrawItem.Sequence"/>: one recording order for the whole packet, so immediate and
+    ///     retained items with the same <see cref="DrawItem.Order"/> keep the order they were added in every frame
+    ///     (core review r1 finding 11).</summary>
+    public int NextSequence;
+
     public void Reset() {
-        LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = 0;
+        LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = NextSequence = 0;
         Textures.Clear();
         Meshes.Clear();
     }

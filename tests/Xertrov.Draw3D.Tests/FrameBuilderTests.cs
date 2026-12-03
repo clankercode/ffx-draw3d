@@ -15,6 +15,22 @@ public class FrameBuilderTests {
     }
 
     [Fact]
+    public void equal_order_source_and_scene_keep_registration_order_every_frame() {
+        // core review r1 finding 11: each retained object numbered its items from 0, the builder's recorder kept
+        // counting, so from the second frame the scene's items sorted before the source's on an Order tie
+        var b = new FrameBuilder();
+        IDraw3DContext c = b.CreateContext("t", "");
+        c.AddFrameSource(f => f.Point(Vector3.Zero));
+        c.CreateScene().Add(f => f.Line(Vector3.Zero, Vector3.UnitX));
+        for (int frame = 0; frame < 3; frame++) {
+            FramePacket p = Build(b);
+            Assert.Equal(2, p.ItemCount);
+            Assert.Equal(ShaderKind.Point, p.Items[0].Key.Shader);
+            Assert.True(p.Items[0].Sequence < p.Items[1].Sequence, $"frame {frame}");
+        }
+    }
+
+    [Fact]
     public void sources_run_in_order() {
         var b = new FrameBuilder();
         IDraw3DContext c = b.CreateContext("t", "/mods/t");

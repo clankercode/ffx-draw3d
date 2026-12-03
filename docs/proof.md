@@ -44,5 +44,5 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 
 | Round | Scope | Result |
 |---|---|---|
-| Core r1 | everything before textures | 14 findings; fixed: 1, 2, 5-8, 9a/b/c/e, 10, 12, 13b; waiting on the texture merge: 3, 4, 9d, 11 |
-| Textures r1 | lane `tex` | running |
+| Core r1 | everything before textures | 14 findings; fixed: 1, 2, 5-8, 9a-e, 10, 11, 12, 13b; with the texture merge: 3 (retained textures and meshes), 4 (meshes in anchor scopes) |
+| Textures r1 | lane `tex` | merge after fixes: 5 should-fix (anchored retained meshes, textured points, decode memory, retained icon aspect, loader guard), 2 nits; the late-callback lease case (S6) is covered by the serial-token pool on main; fixes in progress |
