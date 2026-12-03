@@ -85,7 +85,8 @@ public enum Draw3DStatus {
     /// <summary>The renderer stopped after an error; <see cref="IDraw3D.StatusReason"/> says why. Calls still work
     ///     and draw nothing.</summary>
     Unavailable = 2,
-    /// <summary>Turned off in the settings.</summary>
+    /// <summary>Turned off in the settings (live: switching it back on returns to <see cref="Ready"/>, or
+    ///     <see cref="Starting"/> before the first frame). Frame sources are not called; the camera stays current.</summary>
     Disabled = 3,
 }
 

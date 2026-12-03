@@ -40,3 +40,5 @@ change.
   the interpolated model between ticks instead of stepping at 30 Hz half a step ahead of it.
 - `IDraw3DCamera.CutIndex`: counts camera cuts. `SceneKind.Battle` now covers the whole battle (load, fight with
   summons and overdrives, closing camera, fanfare and fade); it was Field3D from the battle's end status on.
+- The `enabled` setting applies live (F7, no restart): off reports `Disabled`, builds and queues nothing and skips
+  frame sources, while `Camera` stays current; on returns to `Ready`.

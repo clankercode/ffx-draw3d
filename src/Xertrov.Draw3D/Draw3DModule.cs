@@ -105,9 +105,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- main thread: game updates ----
     private void on_post_update() {
         _ticks++;
-        if (!_enabled) { return; }
+        apply_enabled(_settings?.enabled.get() ?? true);
         log_stats();
-        try {
+        try {   // registered while off too: the delegation keeps Camera current and builds nothing
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
                 Delegations.Register(GameAddresses.REGISTER_DELEGATION, _magic_block, 8, GameAddresses.FLAG_WORLD, DelegationFn);
                 _registered++;
@@ -116,6 +116,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         } catch (Exception e) {
             if (_faults++ < 3) { _logger.Error($"registration: {e.Message}"); }
         }
+    }
+
+    /// <summary>Follows the <c>enabled</c> setting live (the F7 settings take effect without a restart). Off: nothing
+    ///     is built or queued and frame sources are not called, but <see cref="Camera"/> keeps updating (a consumer may
+    ///     draw its own fallback); the status is <see cref="Draw3DStatus.Disabled"/>. Main thread.</summary>
+    private void apply_enabled(bool on) {
+        if (on == _enabled) { return; }
+        _enabled = on;
+        if (_render_broken) { return; }   // Unavailable stays: the backend is gone for the session
+        _status = on ? (_backend.Ready ? Draw3DStatus.Ready : Draw3DStatus.Starting) : Draw3DStatus.Disabled;
+        _status_reason = on ? null : "disabled in the settings";
+        _logger.Info(on ? "enabled in the settings" : "disabled in the settings");
     }
 
     private static nint DelegationFn => (nint)(delegate* unmanaged[Cdecl]<uint*, void>)&on_delegation;
@@ -148,7 +160,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         SnapshotCamera cam = read_camera(camera, f);
         _camera = cam;
         if (!cam.IsValid) { _no_camera++; }
-        if (_render_broken || !_builder.HasWork || !cam.IsValid) { _ticks = 0; return; }
+        if (!_enabled || _render_broken || !_builder.HasWork || !cam.IsValid) { _ticks = 0; return; }
         build_and_queue(renderer, cam, f);
     }
 

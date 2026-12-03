@@ -309,8 +309,9 @@ until this lands, these calls throw `NotSupportedException`.)
 ## 11. Status and limits
 
 - `IDraw3D.Status`: `Starting` until the first frame is drawn, then `Ready`; `Unavailable` (with `StatusReason`) if
-  the graphics backend failed and draw3d turned itself off for the session; `Disabled` when the player switched it
-  off. Your mod keeps working in every state; draws are simply not shown.
+  the graphics backend failed and draw3d turned itself off for the session; `Disabled` while the player has it
+  switched off (the `enabled` setting applies at once, no restart; `Camera` stays current). Your mod keeps working in
+  every state; draws are simply not shown, and frame sources are not called while disabled.
 - A frame holds at most `limits.max_vertices` vertices from all mods together (262 144 by default; 4 per line or
   character, 3 per triangle). Beyond it, further draws are skipped for that frame and counted.
 - Anchors and characters: up to 256 different anchors per frame.
