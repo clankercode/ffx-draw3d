@@ -1,0 +1,54 @@
+using System.Numerics;
+using Xertrov.Draw3D.Geometry;
+using Xunit;
+
+namespace Xertrov.Draw3D.Tests;
+
+/// <summary>The vertex shader's line expansion, mirrored in C# (plan task 4).</summary>
+public class LineExpansionTests {
+    private static readonly Vector2 VIEW = new(1920, 1080);
+
+    private static Vector2 Px(Vector4 c) => new((c.X / c.W + 1) * 0.5f * VIEW.X, (1 - c.Y / c.W) * 0.5f * VIEW.Y);
+
+    [Fact]
+    public void expand_offsets_by_half_width_pixels_perpendicular() {
+        var a = new Vector4(-0.5f, 0f, 0.5f, 2f);   // screen x = 960 - 240 = 720 at w 2: ndc -0.25
+        var b = new Vector4(0.5f, 0f, 0.5f, 2f);
+        Vector4 up = LineExpansion.ExpandPixels(a, b, +1, 4, VIEW);
+        Vector4 dn = LineExpansion.ExpandPixels(a, b, -1, 4, VIEW);
+        Vector2 pu = Px(up), pd = Px(dn), p0 = Px(a);
+        Assert.InRange(MathF.Abs(pu.Y - p0.Y), 1.999f, 2.001f);
+        Assert.InRange(MathF.Abs(pd.Y - p0.Y), 1.999f, 2.001f);
+        Assert.InRange(pu.X - p0.X, -1e-3f, 1e-3f);          // perpendicular to a horizontal segment
+        Assert.True(MathF.Sign(pu.Y - p0.Y) == -MathF.Sign(pd.Y - p0.Y));
+        Assert.Equal(a.Z, up.Z);
+        Assert.Equal(a.W, up.W);
+    }
+
+    [Fact]
+    public void both_ends_agree_on_the_side() {
+        // the recorder flips Side at the other end, so the quad is (p,+1) (p,-1) (o,-1) (o,+1) seen from p: check that
+        // the corner (o, -side) from o lies on the same screen side as (p, +side) from p
+        var a = new Vector4(-0.5f, -0.2f, 0.5f, 2f);
+        var b = new Vector4(0.6f, 0.3f, 0.5f, 3f);
+        Vector2 pa = Px(LineExpansion.ExpandPixels(a, b, +1, 10, VIEW)) - Px(a);
+        Vector2 pb = Px(LineExpansion.ExpandPixels(b, a, -1, 10, VIEW)) - Px(b);
+        Assert.True(Vector2.Dot(pa, pb) > 0, $"{pa} vs {pb}");
+    }
+
+    [Fact]
+    public void endpoint_behind_camera_is_clipped_to_the_near_plane() {
+        var front = new Vector4(0.1f, 0.1f, 0.5f, 5f);
+        var behind = new Vector4(0.3f, -0.2f, -2f, -4f);
+        Vector4 c = LineExpansion.ExpandPixels(behind, front, +1, 3, VIEW);
+        Assert.True(c.W >= LineExpansion.NEAR_W * 0.999f);
+        Vector4 both = LineExpansion.ExpandPixels(behind, behind with { W = -1 }, +1, 3, VIEW);
+        Assert.True(both.W < 0);   // the corner is culled
+    }
+
+    [Fact]
+    public void depth_bias_pulls_towards_the_camera() {
+        Assert.Equal(0.5f - 0.002f * 4f, LineExpansion.BiasZ(0.5f, 4f, 0.002f), 6);
+        Assert.Equal(0f, LineExpansion.BiasZ(0.001f, 1f, 0.5f));
+    }
+}

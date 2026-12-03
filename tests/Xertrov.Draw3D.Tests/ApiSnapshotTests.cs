@@ -72,7 +72,7 @@ public class ApiSnapshotTests {
         foreach (Type t in new[] { typeof(DrawStyle), typeof(TextStyle), typeof(LabelStyle), typeof(MarkerStyle), typeof(TextureOptions) }) {
             Assert.True(t.IsValueType, t.Name);
             Assert.True(t.IsDefined(typeof(IsReadOnlyAttribute), false), $"{t.Name} is not readonly");
-            Assert.Empty(t.GetConstructors().Where(c => c.GetParameters().Length > 0));   // no positional constructor
+            Assert.DoesNotContain(t.GetConstructors(), c => c.GetParameters().Length > 0);   // no positional constructor
         }
         Assert.Equal(DrawStyle.Default, default(DrawStyle));
     }
