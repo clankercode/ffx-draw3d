@@ -1,0 +1,285 @@
+T Anchor struct : System.IEquatable<Anchor>
+M Anchor int Index { get; init; }
+M Anchor AnchorKind Kind { get; init; }
+M Anchor System.Numerics.Vector3 Offset { get; init; }
+M Anchor static Anchor Actor(int, System.Numerics.Vector3)
+M Anchor static Anchor At(System.Numerics.Vector3)
+M Anchor static Anchor Enemy(int, System.Numerics.Vector3)
+M Anchor bool Equals(Anchor)
+M Anchor static Anchor PartyMember(int, System.Numerics.Vector3)
+M Anchor static Anchor Player()
+M Anchor static Anchor Player(System.Numerics.Vector3)
+M Anchor Anchor Plus(System.Numerics.Vector3)
+T AnchorKind enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M AnchorKind Position = 0
+M AnchorKind Player = 1
+M AnchorKind Actor = 2
+M AnchorKind PartyMember = 3
+M AnchorKind Enemy = 4
+T ApiVersion static class
+M ApiVersion const int Major
+M ApiVersion const int Minor
+M ApiVersion string Text { get;  }
+T BlendMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M BlendMode Alpha = 0
+M BlendMode Opaque = 1
+M BlendMode Additive = 2
+M BlendMode Premultiplied = 3
+T Color4 struct : System.IEquatable<Color4>
+M Color4 float A { get; init; }
+M Color4 float B { get; init; }
+M Color4 Color4 Black { get;  }
+M Color4 Color4 Blue { get;  }
+M Color4 Color4 Cyan { get;  }
+M Color4 float G { get; init; }
+M Color4 Color4 Green { get;  }
+M Color4 Color4 Magenta { get;  }
+M Color4 Color4 Orange { get;  }
+M Color4 float R { get; init; }
+M Color4 Color4 Red { get;  }
+M Color4 Color4 Transparent { get;  }
+M Color4 Color4 White { get;  }
+M Color4 Color4 Yellow { get;  }
+M Color4 bool Equals(Color4)
+M Color4 static Color4 FromBytes(System.Byte, System.Byte, System.Byte)
+M Color4 static Color4 FromBytes(System.Byte, System.Byte, System.Byte, System.Byte)
+M Color4 static Color4 FromHex(string)
+M Color4 static Color4 Rgb(float, float, float)
+M Color4 static Color4 Rgba(float, float, float, float)
+M Color4 System.UInt32 ToRgba8()
+M Color4 Color4 WithAlpha(float)
+T CullMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M CullMode None = 0
+M CullMode Back = 1
+M CullMode Front = 2
+T DepthMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M DepthMode Test = 0
+M DepthMode TestWrite = 1
+M DepthMode XRay = 2
+M DepthMode Always = 3
+T Draw3D static class
+M Draw3D const float GroundDepthBias
+M Draw3D System.Numerics.Vector3 Down { get;  }
+M Draw3D System.Numerics.Vector3 Up { get;  }
+T Draw3DStatus enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M Draw3DStatus Starting = 0
+M Draw3DStatus Ready = 1
+M Draw3DStatus Unavailable = 2
+M Draw3DStatus Disabled = 3
+T DrawStyle struct : System.IEquatable<DrawStyle>
+M DrawStyle BlendMode Blend { get; init; }
+M DrawStyle Color4? Color { get; init; }
+M DrawStyle CullMode Cull { get; init; }
+M DrawStyle DrawStyle Default { get;  }
+M DrawStyle DepthMode Depth { get; init; }
+M DrawStyle float? DepthBias { get; init; }
+M DrawStyle Layer? Layer { get; init; }
+M DrawStyle Lighting Lighting { get; init; }
+M DrawStyle SizeMode Size { get; init; }
+M DrawStyle IDraw3DTexture? Texture { get; init; }
+M DrawStyle float Thickness { get; init; }
+M DrawStyle bool Equals(DrawStyle)
+M DrawStyle static DrawStyle Of(Color4)
+M DrawStyle static DrawStyle Of(Color4, float)
+T IDraw3D interface
+M IDraw3D int ApiMajor { get;  }
+M IDraw3D int ApiMinor { get;  }
+M IDraw3D IDraw3DCamera Camera { get;  }
+M IDraw3D Draw3DStatus Status { get;  }
+M IDraw3D string? StatusReason { get;  }
+M IDraw3D System.IDisposable AddFrameSource(string, System.Action<IDraw3DFrame>)
+M IDraw3D System.IDisposable AddFrameSource(string, System.Action<IDraw3DFrame>, int)
+M IDraw3D IDraw3DMesh CreateMesh(MeshData)
+M IDraw3D IDraw3DScene CreateScene(string)
+M IDraw3D IDraw3DTexture CreateTexture(TextureData)
+M IDraw3D IDraw3DTexture LoadTexture(string)
+M IDraw3D IDraw3DTexture LoadTexture(string, TextureOptions)
+T IDraw3DCamera interface
+M IDraw3DCamera float Aspect { get;  }
+M IDraw3DCamera System.Numerics.Vector3 Eye { get;  }
+M IDraw3DCamera float Far { get;  }
+M IDraw3DCamera System.Numerics.Vector3 Forward { get;  }
+M IDraw3DCamera float FovY { get;  }
+M IDraw3DCamera long Frame { get;  }
+M IDraw3DCamera bool IsValid { get;  }
+M IDraw3DCamera SceneKind Kind { get;  }
+M IDraw3DCamera float Near { get;  }
+M IDraw3DCamera System.Numerics.Vector2 TargetSize { get;  }
+M IDraw3DCamera System.Numerics.Matrix4x4 ViewProjection { get;  }
+M IDraw3DCamera bool ScreenToWorldRay(System.Numerics.Vector2, out Ray3)
+M IDraw3DCamera bool WorldToScreen(System.Numerics.Vector3, out System.Numerics.Vector2, out float)
+T IDraw3DFrame interface
+M IDraw3DFrame IDraw3DCamera Camera { get;  }
+M IDraw3DFrame DrawStyle Style { get;  }
+M IDraw3DFrame System.Numerics.Matrix4x4 Transform { get;  }
+M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float)
+M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Axes(System.Numerics.Matrix4x4, float)
+M IDraw3DFrame void Beacon(Anchor, float, DrawStyle)
+M IDraw3DFrame void Beacon(System.Numerics.Vector3, float)
+M IDraw3DFrame void Beacon(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Billboard(Anchor, float, DrawStyle)
+M IDraw3DFrame void Billboard(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Box(System.Numerics.Matrix4x4, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Box(System.Numerics.Vector3, System.Numerics.Vector3)
+M IDraw3DFrame void Box(System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Capsule(System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Cone(System.Numerics.Vector3, System.Numerics.Vector3, float, float, DrawStyle)
+M IDraw3DFrame void Cylinder(System.Numerics.Vector3, float, float, DrawStyle)
+M IDraw3DFrame void Disc(System.Numerics.Vector3, float, System.Numerics.Vector3)
+M IDraw3DFrame void Disc(System.Numerics.Vector3, float, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Grid(System.Numerics.Vector3, System.Numerics.Vector3, float, int)
+M IDraw3DFrame void Grid(System.Numerics.Vector3, System.Numerics.Vector3, float, int, DrawStyle)
+M IDraw3DFrame void Icon(Anchor, IDraw3DTexture, float, DrawStyle)
+M IDraw3DFrame void Icon(System.Numerics.Vector3, IDraw3DTexture, float)
+M IDraw3DFrame void Label(Anchor, string, LabelStyle)
+M IDraw3DFrame void Label(System.Numerics.Vector3, string)
+M IDraw3DFrame void Label(System.Numerics.Vector3, string, LabelStyle)
+M IDraw3DFrame void Line(System.Numerics.Vector3, System.Numerics.Vector3)
+M IDraw3DFrame void Line(System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Lines(System.ReadOnlySpan<LineVertex>)
+M IDraw3DFrame void Lines(System.ReadOnlySpan<LineVertex>, DrawStyle)
+M IDraw3DFrame void Marker(Anchor, MarkerStyle)
+M IDraw3DFrame void Marker(System.Numerics.Vector3)
+M IDraw3DFrame void Marker(System.Numerics.Vector3, MarkerStyle)
+M IDraw3DFrame void Mesh(IDraw3DMesh, System.Numerics.Matrix4x4, DrawStyle)
+M IDraw3DFrame void Path(System.ReadOnlySpan<System.Numerics.Vector3>, float)
+M IDraw3DFrame void Path(System.ReadOnlySpan<System.Numerics.Vector3>, float, DrawStyle)
+M IDraw3DFrame void Point(Anchor, DrawStyle)
+M IDraw3DFrame void Point(System.Numerics.Vector3)
+M IDraw3DFrame void Point(System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Points(System.ReadOnlySpan<PointVertex>)
+M IDraw3DFrame void Points(System.ReadOnlySpan<PointVertex>, DrawStyle)
+M IDraw3DFrame void Polyline(System.ReadOnlySpan<System.Numerics.Vector3>, bool)
+M IDraw3DFrame void Polyline(System.ReadOnlySpan<System.Numerics.Vector3>, bool, DrawStyle)
+M IDraw3DFrame void PopStyle()
+M IDraw3DFrame void PopTransform()
+M IDraw3DFrame void PushStyle(DrawStyle)
+M IDraw3DFrame void PushTransform(System.Numerics.Matrix4x4)
+M IDraw3DFrame void Quad(System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Ring(Anchor, float, DrawStyle)
+M IDraw3DFrame void Ring(System.Numerics.Vector3, float)
+M IDraw3DFrame void Ring(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Sector(System.Numerics.Vector3, float, System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Sphere(System.Numerics.Vector3, float)
+M IDraw3DFrame void Sphere(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void Text(Anchor, string, TextStyle)
+M IDraw3DFrame void Text(System.Numerics.Vector3, string)
+M IDraw3DFrame void Text(System.Numerics.Vector3, string, TextStyle)
+M IDraw3DFrame void Triangle(System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void Triangles(System.ReadOnlySpan<System.Numerics.Vector3>, DrawStyle)
+M IDraw3DFrame void VolumeBox(System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void VolumeCylinder(System.Numerics.Vector3, float, float, DrawStyle)
+M IDraw3DFrame void VolumeSphere(System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void WireArc(System.Numerics.Vector3, float, System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void WireBox(System.Numerics.Matrix4x4, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void WireBox(System.Numerics.Vector3, System.Numerics.Vector3)
+M IDraw3DFrame void WireBox(System.Numerics.Vector3, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void WireCapsule(System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
+M IDraw3DFrame void WireCircle(System.Numerics.Vector3, float, System.Numerics.Vector3)
+M IDraw3DFrame void WireCircle(System.Numerics.Vector3, float, System.Numerics.Vector3, DrawStyle)
+M IDraw3DFrame void WireCone(System.Numerics.Vector3, System.Numerics.Vector3, float, float, DrawStyle)
+M IDraw3DFrame void WireCylinder(System.Numerics.Vector3, float, float)
+M IDraw3DFrame void WireCylinder(System.Numerics.Vector3, float, float, DrawStyle)
+M IDraw3DFrame void WireFrustum(System.Numerics.Matrix4x4, DrawStyle)
+M IDraw3DFrame void WireMesh(IDraw3DMesh, System.Numerics.Matrix4x4, DrawStyle)
+M IDraw3DFrame void WireSphere(System.Numerics.Vector3, float)
+M IDraw3DFrame void WireSphere(System.Numerics.Vector3, float, DrawStyle)
+T IDraw3DMesh interface : System.IDisposable
+M IDraw3DMesh string? Error { get;  }
+M IDraw3DMesh bool IsReady { get;  }
+T IDraw3DObject interface : System.IDisposable
+M IDraw3DObject Color4 Tint { get; set; }
+M IDraw3DObject System.Numerics.Matrix4x4 Transform { get; set; }
+M IDraw3DObject bool Visible { get; set; }
+M IDraw3DObject void Rebuild(System.Action<IDraw3DFrame>)
+T IDraw3DScene interface : System.IDisposable
+M IDraw3DScene int Order { get; set; }
+M IDraw3DScene string Owner { get;  }
+M IDraw3DScene bool Visible { get; set; }
+M IDraw3DScene IDraw3DObject Add(System.Action<IDraw3DFrame>)
+T IDraw3DTexture interface : System.IDisposable
+M IDraw3DTexture string? Error { get;  }
+M IDraw3DTexture int Height { get;  }
+M IDraw3DTexture bool IsReady { get;  }
+M IDraw3DTexture int Width { get;  }
+T LabelStyle struct : System.IEquatable<LabelStyle>
+M LabelStyle float LiftPx { get; init; }
+M LabelStyle bool NoLeader { get; init; }
+M LabelStyle TextStyle Text { get; init; }
+M LabelStyle bool Equals(LabelStyle)
+T Layer enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M Layer World = 0
+M Layer AfterPost = 1
+M Layer Overlay = 2
+T Lighting enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M Lighting Unlit = 0
+M Lighting SimpleLit = 1
+T LineVertex struct : System.IEquatable<LineVertex>
+M LineVertex Color4 Color { get; init; }
+M LineVertex System.Numerics.Vector3 Position { get; init; }
+M LineVertex bool Equals(LineVertex)
+T MarkerStyle struct : System.IEquatable<MarkerStyle>
+M MarkerStyle Color4? Color { get; init; }
+M MarkerStyle DepthMode Depth { get; init; }
+M MarkerStyle float Height { get; init; }
+M MarkerStyle IDraw3DTexture? Icon { get; init; }
+M MarkerStyle string? Label { get; init; }
+M MarkerStyle bool NoPulse { get; init; }
+M MarkerStyle float Radius { get; init; }
+M MarkerStyle bool RingOnly { get; init; }
+M MarkerStyle bool Equals(MarkerStyle)
+T MeshData class
+M MeshData System.ReadOnlyMemory<Color4> Colors { get; init; }
+M MeshData System.ReadOnlyMemory<int> Indices { get; init; }
+M MeshData System.ReadOnlyMemory<System.Numerics.Vector3> Normals { get; init; }
+M MeshData required System.ReadOnlyMemory<System.Numerics.Vector3> Positions { get; init; }
+M MeshData MeshTopology Topology { get; init; }
+M MeshData System.ReadOnlyMemory<System.Numerics.Vector2> Uvs { get; init; }
+M MeshData new()
+T MeshTopology enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M MeshTopology Triangles = 0
+M MeshTopology Lines = 1
+T PointVertex struct : System.IEquatable<PointVertex>
+M PointVertex Color4 Color { get; init; }
+M PointVertex System.Numerics.Vector3 Position { get; init; }
+M PointVertex float Size { get; init; }
+M PointVertex bool Equals(PointVertex)
+T Ray3 struct : System.IEquatable<Ray3>
+M Ray3 System.Numerics.Vector3 Direction { get; init; }
+M Ray3 System.Numerics.Vector3 Origin { get; init; }
+M Ray3 System.Numerics.Vector3 At(float)
+M Ray3 bool Equals(Ray3)
+T SceneKind enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M SceneKind Other = 0
+M SceneKind Field3D = 1
+M SceneKind Field2D = 2
+M SceneKind Battle = 3
+T SizeMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M SizeMode Pixels = 0
+M SizeMode World = 1
+T TextAlign enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+M TextAlign Centre = 0
+M TextAlign Left = 1
+M TextAlign Right = 2
+T TextStyle struct : System.IEquatable<TextStyle>
+M TextStyle TextAlign Align { get; init; }
+M TextStyle Color4? Background { get; init; }
+M TextStyle Color4? Color { get; init; }
+M TextStyle DepthMode Depth { get; init; }
+M TextStyle System.Numerics.Vector2 OffsetPx { get; init; }
+M TextStyle Color4? Outline { get; init; }
+M TextStyle float SizePx { get; init; }
+M TextStyle bool Equals(TextStyle)
+T TextureData struct : System.IEquatable<TextureData>
+M TextureData int Height { get; init; }
+M TextureData TextureOptions Options { get; init; }
+M TextureData System.ReadOnlyMemory<System.Byte> Rgba8 { get; init; }
+M TextureData int Width { get; init; }
+M TextureData bool Equals(TextureData)
+T TextureOptions struct : System.IEquatable<TextureOptions>
+M TextureOptions bool NoMips { get; init; }
+M TextureOptions bool PointFilter { get; init; }
+M TextureOptions bool Premultiplied { get; init; }
+M TextureOptions bool Wrap { get; init; }
+M TextureOptions bool Equals(TextureOptions)
