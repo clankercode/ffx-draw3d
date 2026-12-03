@@ -314,8 +314,13 @@ return $"draw3d {_d3.Status}, {cam.Kind}: player off screen";
 (Windows' decoder), relative to your mod folder; `CreateTexture(TextureData)` takes RGBA8 pixels from memory;
 `CreateMesh(MeshData)` takes positions with optional normals, UVs, colours and indices. Loading happens on draw3d's
 loader thread: a texture or mesh is drawn once `IsReady`, and `Error` says why it failed. Use them through
-`DrawStyle.Texture` (billboards, icons, quads, solid shapes) and `IDraw3DFrame.Mesh` / `WireMesh`. (In progress:
-until this lands, these calls throw `NotSupportedException`.)
+`DrawStyle.Texture` (billboards, icons, quads, solid shapes) and `IDraw3DFrame.Mesh` / `WireMesh`. Draws that
+specify an unavailable resource are skipped. To use a texture or mesh in a retained scene while it is still loading,
+record the textured geometry or triangle mesh as usual; it starts drawing once ready. For `WireMesh` or line topology,
+record after `IsReady` (or rebuild once ready), because draw3d expands the edges through its width-aware line path.
+Record retained icons after `IsReady` as well, so their aspect ratio is known. Textures are limited to 4096² total
+pixels and 8192 pixels on either side. While draw3d is disabled, resource loads wait until it is enabled.
+You can dispose a handle when it is no longer needed; packets already queued may still draw it.
 
 ## 11. Status and limits
 

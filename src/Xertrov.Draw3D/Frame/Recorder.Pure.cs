@@ -1,3 +1,4 @@
+using Xertrov.Draw3D.Render;
 using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Geometry;
@@ -208,7 +209,9 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         float t = Positive(s.Thickness) ? s.Thickness : (s.Size == SizeMode.World ? DEFAULT_WORLD : DEFAULT_PX);
         _width = s.Size == SizeMode.World ? -t : t;
         _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? GameSpace.GroundDepthBias : 0f);
-        _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
+        bool takesTexture = shader == ShaderKind.Color && stream != StreamKind.Lines;
+        _texture = takesTexture ? _ids?.TextureId(_p, s.Texture) ?? -1 : -1;
+        if (takesTexture && s.Texture != null && _texture < 0) { _skip = true; }
         _param = 0;
         _accent = 0;
         _shape = Vector4.Zero;
@@ -588,10 +591,23 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void WireMesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
         if (mesh == null || _ids == null || !Finite(transform)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        PushTransform(transform);
-        bool ok = _ids.MeshEdges(mesh, this);
-        PopTransform();
-        if (!ok) { _p.Rejected++; }
+        // The call's placement translates relative to the anchor; only the outer stack's translation is ignored.
+        Vector3 centre = X(transform.Translation);
+        Matrix4x4 savedTransform = _transform;
+        bool savedIdentity = _identity, savedAnchored = _anchored;
+        Vector3 savedShift = _shift;
+        _transform = transform * _transform;
+        _transform.Translation = centre;
+        _identity = _transform.IsIdentity;
+        _anchored = false;
+        _shift = Vector3.Zero;
+        bool ok;
+        try { ok = _ids.MeshEdges(mesh, this); }
+        finally {
+            _transform = savedTransform; _identity = savedIdentity;
+            _anchored = savedAnchored; _shift = savedShift;
+        }
+        if (!ok && mesh is not MeshHandle) { _p.Rejected++; }
         EndItem(transform.Translation);
     }
 
@@ -686,11 +702,21 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     }
 
     public void Mesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
-        int id = mesh == null || !Finite(transform) ? -1 : _ids?.MeshId(_p, mesh) ?? -1;
-        if (id < 0) { Reject(); return; }
+        if (mesh is MeshHandle { Topology: MeshTopology.Lines }) { WireMesh(mesh, transform, style); return; }
+        if (mesh == null || !Finite(transform)) { Reject(); return; }
         BeginItem(style, StreamKind.Mesh, ShaderKind.Color, false, false, null);
+        if (_skip) { return; }
+        int id = _ids?.MeshId(_p, mesh) ?? -1;
+        if (id < 0) { if (mesh is not MeshHandle) { Reject(); } return; }
         Matrix4x4 world = transform * _transform;
-        Add(_key, 0, 0, id, world, world.Translation, Color4.White);
+        world.Translation = X(transform.Translation);
+        Color4 tint = style.Color ?? Color4.White;
+        _param = BitConverter.SingleToUInt32Bits(_bias);
+        if (_key.Depth == DepthMode.XRay) {
+            PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
+            Add(hidden, 0, 0, id, world, world.Translation, Color4.Rgba(tint.R, tint.G, tint.B, tint.A * _xrayAlpha));
+        }
+        Add(_key, 0, 0, id, world, world.Translation, tint);
     }
 
     // ---------------- markers and indicators ----------------
@@ -711,7 +737,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         Seg(X(p), X(top), 0, 0, 0);
         EndItem((p + top) * 0.5f);
         Vector3 icon = top + UP * (DIAMOND_HALF_HEIGHT + 1);
-        if (m.Icon != null) {
+        if (m.Icon?.IsReady == true) {
             IconAt(icon, anchor, m.Icon, 28, new DrawStyle { Depth = m.Depth, XRayAlpha = m.XRayAlpha });
         } else {
             DiamondAt(icon, anchor, color, m.Depth, m.XRayAlpha, pulse);

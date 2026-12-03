@@ -384,6 +384,7 @@ public class RecorderTests {
     [Fact]
     public void explicit_layer_overrides_the_text_default() {
         (Recorder r, FramePacket p) = New();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, new FakeIds(), 0);
         r.PushStyle(new DrawStyle { Layer = Layer.Overlay });
         r.Line(A, B);
         Assert.Equal(Layer.Overlay, p.Items[0].Key.Layer);
@@ -858,6 +859,31 @@ public class RecorderTests {
         public bool IsReady => true;
         public string? Error => null;
         public void Dispose() { }
+    }
+
+    [Fact]
+    public void anchored_wire_mesh_preserves_call_translation_but_not_stack_translation() {
+        var r = new Recorder(); var p = new FramePacket();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, new FakeIds(), 0);
+        r.PushTransform(Matrix4x4.CreateScale(2) * Matrix4x4.CreateTranslation(99, 0, 0));
+        r.PushAnchor(Anchor.Player(new Vector3(0, -5, 0)));
+        r.WireMesh(new FakeMesh(), Matrix4x4.CreateTranslation(10, 0, 0), default);
+        Assert.Equal(0, p.Items[0].Anchor);
+        Assert.Equal(new Vector3(20, -5, 0), p.Lines[0].P);
+        Assert.Equal(new Vector3(22, -5, 0), p.Lines[0].Other);
+        Assert.Equal(new Vector3(20, -5, 0), p.Items[0].Centre);
+    }
+
+    [Fact]
+    public void anchored_mesh_world_matrix_preserves_call_translation_and_scope_offset() {
+        var r = new Recorder(); var p = new FramePacket();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, new FakeIds(), 0);
+        r.PushTransform(Matrix4x4.CreateScale(2) * Matrix4x4.CreateTranslation(99, 0, 0));
+        r.PushAnchor(Anchor.Player(new Vector3(0, -5, 0)));
+        r.Mesh(new FakeMesh(), Matrix4x4.CreateTranslation(10, 0, 0), default);
+        Assert.Equal(0, p.Items[0].Anchor);
+        Assert.Equal(new Vector3(20, -5, 0), p.Items[0].Transform.Translation);
+        Assert.Equal(new Vector3(20, -5, 0), p.Items[0].Centre);
     }
 
     private sealed class FakeIds : IResourceIds {

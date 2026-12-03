@@ -1,3 +1,4 @@
+using Xertrov.Draw3D.Render;
 using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Geometry;
@@ -121,6 +122,7 @@ internal sealed class FramePacket {
     public Anchor[] Anchors = new Anchor[16];
     public int AnchorCount;
     /// <summary>Textures referenced by items (kept alive until the packet is released).</summary>
+    public bool Retained { get; init; }
     public readonly List<object> Textures = [];
     /// <summary>Meshes referenced by items.</summary>
     public readonly List<object> Meshes = [];
@@ -155,8 +157,12 @@ internal sealed class FramePacket {
 
     public void Reset() {
         LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = NextSequence = 0;
-        Textures.Clear();
-        Meshes.Clear();
+        ReleaseResources();
+    }
+
+    public void ReleaseResources() {
+        ResourceIds.Release(Textures, 0, Retained);
+        ResourceIds.Release(Meshes, 0, Retained);
     }
 
     public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count, Dropped, Rejected);
@@ -170,8 +176,8 @@ internal sealed class FramePacket {
         AnchorCount = m.Anchors;
         Dropped = m.Dropped;
         Rejected = m.Rejected;
-        Textures.RemoveRange(m.Textures, Textures.Count - m.Textures);
-        Meshes.RemoveRange(m.Meshes, Meshes.Count - m.Meshes);
+        ResourceIds.Release(Textures, m.Textures, Retained);
+        ResourceIds.Release(Meshes, m.Meshes, Retained);
     }
 
     public static void Grow<T>(ref T[] array, int needed) {

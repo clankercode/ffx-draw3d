@@ -34,6 +34,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private readonly FrameBuilder _builder = new();
     private readonly PacketPool _pool = new();
     private readonly Backend _backend = new();
+    private ResourceCache? _resources;
     private readonly GameMemory _mem = new();
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
 
@@ -82,6 +83,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _enabled = _settings?.enabled.get() ?? true;
         _builder.Log = msg => _logger.Warning(msg);
+        _builder.Resources = _resources = new ResourceCache(_builder.Log);
+        _resources.SetEnabled(_enabled);
         _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
         var jit_clock = System.Diagnostics.Stopwatch.StartNew();
         int jitted = PreJit.All(typeof(Draw3DModule).Assembly);
@@ -92,6 +95,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         if (_settings?.dev_demo.get() == true) {
             _demo = CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
             _demo.AddFrameSource(DemoScene.Draw, int.MaxValue);
+            DemoResources.Add(_demo);
             _logger.Info("dev.demo: demo scene on");
         }
         if (_settings?.dev_stress.get() == true) {
@@ -131,6 +135,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private void apply_enabled(bool on) {
         if (on == _enabled) { return; }
         _enabled = on;
+        _resources?.SetEnabled(on);
         if (_render_broken) { return; }   // Unavailable stays: the backend is gone for the session
         _status = on ? (_backend.Ready ? Draw3DStatus.Ready : Draw3DStatus.Starting) : Draw3DStatus.Disabled;
         _status_reason = on ? null : "disabled in the settings";
@@ -167,9 +172,11 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         SnapshotCamera cam = read_camera(camera, f);
         _camera = cam;
         if (!cam.IsValid) { _no_camera++; }
-        if (!_enabled || _render_broken || !_builder.HasWork || !cam.IsValid) { _ticks = 0; return; }
+        if (!_enabled || _render_broken || (!_builder.HasWork && !NeedsResourceDevice()) || !cam.IsValid) { _ticks = 0; return; }
         build_and_queue(renderer, cam, f);
     }
+
+    private bool NeedsResourceDevice() => !_backend.Ready && _resources?.HasPending == true;
 
     private SnapshotCamera read_camera(nint camera, long f) {
         nint b = Base.Address;
@@ -209,7 +216,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
         if (_hud_on) { hud_snapshot(p, now); }
-        if (p.ItemCount == 0) { _pool.Unused(p); _empty++; return; }
+        if (p.ItemCount == 0 && !NeedsResourceDevice()) { _pool.Unused(p); _empty++; return; }
         resolve_anchors(p);
         queue(renderer, p, f);
     }
@@ -295,6 +302,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         void* context = *(void**)(ri + GameAddresses.RI_CONTEXT);
         if (device == null || context == null) { throw new InvalidOperationException("no D3D11 device in g_RenderInterface"); }
         _backend.Init(device, context);
+        _resources?.Attach(device);
         _status = Draw3DStatus.Ready;
         _logger.Info(_backend.FirstLog ?? "backend ready");
     }
@@ -305,6 +313,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _render_faults++;
         _status = Draw3DStatus.Unavailable;
         _status_reason = $"render error: {e.GetType().Name}: {e.Message}";
+        _resources?.Shutdown(_status_reason);
         _logger.Error($"render: disabled for this session after {e}");
     }
 

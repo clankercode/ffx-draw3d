@@ -146,7 +146,12 @@ internal sealed unsafe partial class Backend : IDisposable {
         for (int k = 0; k < n; k++) {
             ref DrawItem item = ref p.Items[_orderBuf[k]];
             int vbase = item.Key.Stream switch { StreamKind.Lines => lineBase, StreamKind.Quads => quadBase, StreamKind.Triangles => triBase, _ => -1 };
-            if (vbase < 0) { continue; }   // the stream did not fit the ring (or a mesh: M3)
+            if (item.Key.Stream == StreamKind.Mesh) {
+                if (bound != StreamKind.Mesh) { BindMeshShaders(); bound = StreamKind.Mesh; }
+                DrawItemNow(p, ref item, 0);
+                continue;
+            }
+            if (vbase < 0) { continue; }   // the stream did not fit the ring
             if (item.Key.Stream != bound) { BindStream(item.Key.Stream); bound = item.Key.Stream; }
             DrawItemNow(p, ref item, vbase);
         }
@@ -181,17 +186,28 @@ internal sealed unsafe partial class Backend : IDisposable {
         _ctx.IASetIndexBuffer(_quadIndices, D3D.FORMAT_R16_UINT, 0);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void BindMeshShaders() {
+        _ctx.IASetInputLayout(_pipes!.LayoutMesh);
+        _ctx.VSSetShader(_pipes.VsMesh, null, 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DrawItemNow(FramePacket p, ref DrawItem item, int vbase) {
         Pipelines pp = _pipes!;
         PipelineKey k = item.Key;
+        GpuMesh? mesh = item.Mesh >= 0 ? ((MeshHandle)p.Meshes[item.Mesh]).Payload as GpuMesh : null;
+        if (k.Stream == StreamKind.Mesh && mesh == null) { return; }
+        if (!BindTexture(p, ref item, pp, out float alphaMode)) { return; }
         ItemConstants ic = new() {
-            World = Matrix4x4.Identity,
+            World = mesh != null ? item.Transform : Matrix4x4.Identity,
             Tint = new Vector4(item.Tint.R, item.Tint.G, item.Tint.B, item.Tint.A),
             Outline = Unpack(item.Param),
             Pulse = (item.Flags & ItemFlags.Pulse) != 0 ? 1f : 0f,
             Plane = item.Plane,
             Extra = new Vector4(k.Shader == ShaderKind.Text ? 0f : BitConverter.UInt32BitsToSingle(item.Param),
-                                item.PixelClamp.X, item.PixelClamp.Y, item.Softness),
+                                mesh != null ? item.Anchor : item.PixelClamp.X, mesh != null ? -1f : item.PixelClamp.Y,
+                                item.Texture >= 0 ? alphaMode : item.Softness),
             Accent = Unpack(item.Accent),
             Shape = item.Shape,
         };
@@ -205,10 +221,7 @@ internal sealed unsafe partial class Backend : IDisposable {
         if (blend != _set.Blend) { _ctx.OMSetBlendState(blend, null, 0xFFFFFFFF); _set.Blend = blend; }
         if (depth != _set.Depth) { _ctx.OMSetDepthStencilState(depth, 0); _set.Depth = depth; }
         if (raster != _set.Raster) { _ctx.RSSetState(raster); _set.Raster = raster; }
-        if (k.Shader == ShaderKind.Text) {
-            void* srv = _fontSrv;
-            _ctx.PSSetShaderResources(0, 1, &srv);
-        }
+        if (mesh != null) { DrawMesh(mesh); return; }
         if (k.Stream == StreamKind.Triangles) {
             _ctx.Draw((uint)item.Count, (uint)(vbase + item.First));
             LastDraws++;
@@ -223,6 +236,36 @@ internal sealed unsafe partial class Backend : IDisposable {
             first += batch;
             left -= batch;
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private bool BindTexture(FramePacket p, ref DrawItem item, Pipelines pipes, out float alphaMode) {
+        alphaMode = 0;
+        void* view, sampler;
+        if (item.Key.Shader == ShaderKind.Text) {
+            view = _fontSrv;
+            sampler = pipes.SamplerLinear;
+        } else if (item.Texture >= 0) {
+            var handle = (TextureHandle)p.Textures[item.Texture];
+            if (handle.Payload is not GpuTexture texture) { return false; }
+            view = texture.View;
+            sampler = pipes.TextureSampler(handle.Options);
+            bool blendPremul = item.Key.Blend == BlendMode.Premultiplied;
+            alphaMode = handle.Options.Premultiplied ? (blendPremul ? 2 : -1) : (blendPremul ? 1 : 0);
+        } else { return true; }
+        _ctx.PSSetShaderResources(0, 1, &view);
+        _ctx.PSSetSamplers(0, 1, &sampler);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DrawMesh(GpuMesh mesh) {
+        uint stride = MeshVert.SIZE, offset = 0;
+        void* vb = mesh.Vertex;
+        _ctx.IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        _ctx.IASetIndexBuffer(mesh.Index, mesh.IndexFormat, 0);
+        _ctx.DrawIndexed(mesh.Count, 0, 0);
+        LastDraws++;
     }
 
     /// <summary>Bitwise equality of two item constant blocks (NaN-safe, unlike field-wise ==).</summary>

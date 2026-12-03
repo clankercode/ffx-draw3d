@@ -85,13 +85,13 @@ internal sealed class PacketPool {
     public void Unqueue(FramePacket p) {
         lock (_lock) {
             Slot s = Find(p);
-            if (s.State == PacketState.Queued) { s.State = PacketState.Free; }
+            if (s.State == PacketState.Queued) { Free(s); }
         }
     }
 
     /// <summary>The packet was built but not queued (empty, or the queue call failed).</summary>
     public void Unused(FramePacket p) {
-        lock (_lock) { Find(p).State = PacketState.Free; }
+        lock (_lock) { Free(Find(p)); }
     }
 
     /// <summary>The render callback for the packet queued with <paramref name="serial"/> starts (render thread):
@@ -115,7 +115,7 @@ internal sealed class PacketPool {
     public void Rendered(FramePacket p) {
         lock (_lock) {
             Slot? s = FindOrNull(p);
-            if (s != null && s.State == PacketState.Rendering) { s.State = PacketState.Free; return; }
+            if (s != null && s.State == PacketState.Rendering) { Free(s); return; }
             Strays++;
         }
     }
@@ -147,7 +147,7 @@ internal sealed class PacketPool {
     public void OverlayDone(FramePacket p) {
         lock (_lock) {
             Slot? s = FindOrNull(p);
-            if (s != null && s.State is PacketState.Overlay or PacketState.OverlayDrawing) { s.State = PacketState.Free; }
+            if (s != null && s.State is PacketState.Overlay or PacketState.OverlayDrawing) { Free(s); }
         }
     }
 
@@ -157,7 +157,7 @@ internal sealed class PacketPool {
         lock (_lock) {
             foreach (Slot s in _slots) {
                 if (s.State is PacketState.Queued or PacketState.Overlay && frame - s.QueuedFrame >= STALE_FRAMES) {
-                    s.State = PacketState.Free;
+                    Free(s);
                     Reclaimed++;
                 }
             }
@@ -166,6 +166,11 @@ internal sealed class PacketPool {
 
     /// <summary>The packet's state (tests and the debug readout).</summary>
     public PacketState StateOf(FramePacket p) { lock (_lock) { return Find(p).State; } }
+
+    private static void Free(Slot slot) {
+        slot.Packet.ReleaseResources();
+        slot.State = PacketState.Free;
+    }
 
     private Slot Find(FramePacket p) => FindOrNull(p) ?? throw new InvalidOperationException("the packet is not from this pool");
 
