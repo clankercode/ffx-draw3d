@@ -43,10 +43,11 @@ by the scenery in front of them.*
 
   The game kept its 60 fps in every case. The stress row shows the earlier live build; after the recorder
   optimisation, the same animated workload builds in **0.70 ms** with separate `Line` calls or **0.45 ms** with
-  `Lines(span)` offline (Proton x86, .NET 10.0.15, best of five warm batches of 150 frames). Live, the typical frame
-  (the median over 10 s, on a busy machine) builds in **0.74–0.92 ms** with `Lines(span)` and 0.98–1.35 ms with
-  separate `Line` calls, under half the time of the previous build. draw3d's own work in the game's callback (camera,
-  anchors, queueing) is 13–17 µs a frame, and 6 µs with nothing to draw.
+  `Lines(span)` offline (Proton x86, .NET 10.0.15, best of five warm batches of 150 frames). Live (stress test alone, a busy machine, 7 679 frames),
+  the typical frame builds in **0.76 ms** with `Lines(span)` and 0.99 ms with separate `Line` calls (medians), and
+  draw3d's own work in the game's callback (camera, anchors, queueing) is **15 µs** (6 µs with nothing to draw). The
+  tail is longer: a quarter of the `Lines(span)` frames and 1.4 % of the callbacks went over budget on that host, so
+  the per-frame budget is met by the typical frame, not every frame ([proof](docs/proof.md), criterion 4).
   Most of the demo's build time is its own geometry (spheres, spirals,
   grids); a mod pays for what it draws.
 - **Safe to switch off.** Turn it off in the settings and every drawing disappears at once; mods that use it keep
