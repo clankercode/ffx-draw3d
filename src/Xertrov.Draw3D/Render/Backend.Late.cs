@@ -33,9 +33,12 @@ internal sealed unsafe partial class Backend {
         try {
             Viewport(out Vector2 size);
             if (size.X < 1 || size.Y < 1) { return; }
+            TimingBegin(GpuPass.Late);
             SetFrame(p, size);
             DrawLayer(p, Layer.World, _lateLines, _lateQuads, _lateTris, part: WorldPart.Late);
             if (!p.AfterPostQueued) { DrawLayer(p, Layer.AfterPost, _lateLines, _lateQuads, _lateTris); }
+            TimingEnd(GpuPass.Late);
+            if (!p.AfterPostQueued && TimingOpen && !HasOverlayFor(p)) { TimingClose(); }   // the frame's last pass
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }

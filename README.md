@@ -80,7 +80,7 @@ setting's id.
 | Setting | What it does | Default | Applies |
 |---|---|---|---|
 | **Enabled** `enabled` | Off: draw3d draws nothing. Mods that use it keep working, but their drawings are not shown. | On | At once |
-| **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, and one line per mod with its drawing time. | Off | At once |
+| **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, the time each pass takes on the CPU and the GPU, the game's depth at the screen centre, under the player and under the mouse (with the world point it is), and one line per mod with its drawing time. | Off | At once |
 | **Vertex limit per frame** `limits.max_vertices` | The most vertices all mods together may draw in one frame (4 per line or text character, 3 per triangle). Beyond it, further drawings are skipped for that frame and counted in the readout. | 262 144 | Restart |
 | **Demo scene (dev)** `dev.demo` | One of each kind of drawing around the player, for testing and screenshots. | Off | Restart |
 | **Stress scene (dev)** `dev.stress` | 10 000 lines and 1 000 shapes around the player, to measure draw3d's cost in the debug readout. | Off | Restart |

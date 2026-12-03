@@ -78,6 +78,15 @@ internal readonly unsafe struct Device(void* ptr) {
         return hr < 0 ? throw new D3DException(what, hr) : r;
     }
 
+    /// <summary>A query (timestamp or timestamp-disjoint for the debug readout's GPU timing); null on failure (the
+    ///     readout then shows no GPU numbers; nothing else depends on it).</summary>
+    public void* CreateQuery(uint kind) {
+        void* r = null;
+        var desc = new D3D11_QUERY_DESC { Query = kind };
+        int hr = ((delegate* unmanaged[Stdcall]<void*, D3D11_QUERY_DESC*, void**, int>)F(Slots.CreateQuery))(Ptr, &desc, &r);
+        return hr < 0 ? null : r;
+    }
+
     public int CheckFeatureSupport(uint feature, void* data, uint size) =>
         ((delegate* unmanaged[Stdcall]<void*, uint, void*, uint, int>)F(Slots.CheckFeatureSupport))(Ptr, feature, data, size);
 
@@ -140,6 +149,17 @@ internal readonly unsafe struct Context(void* ptr) {
         ((delegate* unmanaged[Stdcall]<void*, void*, uint, uint, uint, D3D11_MAPPED_SUBRESOURCE*, int>)F(Slots.Map))(Ptr, res, sub, type, flags, m);
     public void Unmap(void* res, uint sub) =>
         ((delegate* unmanaged[Stdcall]<void*, void*, uint, void>)F(Slots.Unmap))(Ptr, res, sub);
+
+    // ---- queries and copies (the debug readout) ----
+    public void Begin(void* query) =>
+        ((delegate* unmanaged[Stdcall]<void*, void*, void>)F(Slots.Begin))(Ptr, query);
+    public void End(void* query) =>
+        ((delegate* unmanaged[Stdcall]<void*, void*, void>)F(Slots.End))(Ptr, query);
+    /// <summary>S_OK with the data, S_FALSE (1) while the GPU has not got there yet, an error otherwise.</summary>
+    public int GetData(void* query, void* data, uint size, uint flags) =>
+        ((delegate* unmanaged[Stdcall]<void*, void*, void*, uint, uint, int>)F(Slots.GetData))(Ptr, query, data, size, flags);
+    public void CopyResource(void* dst, void* src) =>
+        ((delegate* unmanaged[Stdcall]<void*, void*, void*, void>)F(Slots.CopyResource))(Ptr, dst, src);
 
     // ---- get (each AddRefs what it returns) ----
     public void VSGetConstantBuffers(uint start, uint n, void** b) =>

@@ -45,8 +45,11 @@ internal sealed unsafe partial class Backend {
         try {
             if (rtv == null) { return; }
             BindOverlayTarget(rtv, output);
+            TimingBegin(GpuPass.Overlay);
             SetFrame(p, new Vector2(output.Width, output.Height));
             DrawLayer(p, Layer.Overlay, _overlayLines, _overlayQuads, _overlayTris);
+            TimingEnd(GpuPass.Overlay);
+            TimingClose();
         } finally {
             _ctx.OMSetRenderTargets(1, &rtv, dsv);
             Com.Release(rtv);

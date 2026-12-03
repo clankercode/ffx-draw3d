@@ -4,7 +4,9 @@ namespace Xertrov.Draw3D.Api;
 
 /// <summary>The game's main camera as draw3d last saw it (one rendered frame old at most). Safe from any thread.</summary>
 public interface IDraw3DCamera {
-    /// <summary>False when there is no camera to draw against (title, loading, an FMV).</summary>
+    /// <summary>False when there is no camera to draw against (title, loading, an FMV), and once the game has rendered
+    ///     no 3D frame for half a second (a full-screen menu such as the sphere grid): draw3d draws nothing then, so
+    ///     screen-space helpers built on this camera should hide too.</summary>
     bool IsValid { get; }
     /// <summary>What kind of scene is showing.</summary>
     SceneKind Kind { get; }

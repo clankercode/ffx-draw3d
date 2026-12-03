@@ -66,7 +66,14 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public int ApiMinor => ApiVersion.Minor;
     public Draw3DStatus Status => _status;
     public string? StatusReason => _status_reason;
-    public IDraw3DCamera Camera => _camera;
+    /// <summary>The last rendered frame's camera; invalid once no 3D frame has run for
+    ///     <see cref="SnapshotCamera.STALE_SECONDS"/> (sphere grid, full-screen menus, movies, loads).</summary>
+    public IDraw3DCamera Camera {
+        get {
+            SnapshotCamera c = _camera;
+            return SnapshotCamera.Current(c.Stamp, System.Diagnostics.Stopwatch.GetTimestamp()) ? c : SnapshotCamera.None;
+        }
+    }
 
     public IDraw3DContext CreateContext(string owner, string modFolder) => _builder.CreateContext(owner, modFolder);
 
@@ -128,6 +135,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _ticks++;
         apply_enabled(_settings?.enabled.get() ?? true);
         _hud_on = _settings?.debug_hud.get() == true;
+        _backend.ReadoutOn = _hud_on;
+        if (_backend.ReadoutNote is string note) { _backend.ReadoutNote = null; _logger.Warning(note); }
         log_stats();
         try {   // registered while off too: the delegation keeps Camera current and builds nothing
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
@@ -205,7 +214,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         s = s with { CutIndex = _cuts.Update(s, focus) };
         float outputAspect = *(float*)(b + GameAddresses.G_OUTPUT_ASPECT);
         _output_aspect = outputAspect;
-        return new SnapshotCamera(s, Targets.OutputRect(outputAspect));
+        return new SnapshotCamera(s, Targets.OutputRect(outputAspect), System.Diagnostics.Stopwatch.GetTimestamp());
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -228,7 +237,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
-        if (_hud_on) { hud_snapshot(p, now); }
+        if (_hud_on) { hud_snapshot(p, now); probe_player(p, cam); }
         if (p.ItemCount == 0 && !NeedsResourceDevice()) { _pool.Unused(p); _empty++; return; }
         resolve_anchors(p);
         queue(renderer, p, f);
@@ -287,7 +296,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
                      + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), late {_late_queued}/{_late_drawn}/{_late_missed}, after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
-                     + $"registered {_registered}, status {_status}");
+                     + $"registered {_registered}, status {_status}{gpu_stats()}");
     }
 
     // ---- render thread: the 0x2c callback ----
@@ -310,6 +319,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private bool render(nint ri, FramePacket p) {
         if (_render_broken) { return false; }
         if (!_backend.Ready) { first_render(ri); }
+        if (_hud_on) { probe_pixels(p); }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         Render.Backend.Later later = _backend.Draw(p);
         _render_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;

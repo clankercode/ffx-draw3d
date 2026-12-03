@@ -85,3 +85,10 @@ change.
 - The sample mod shows textures and meshes (`sample.textures`): a texture made in memory on a billboard and an icon,
   and a turning, lit, textured pyramid from `CreateMesh`; `docs/api.md` section 10 takes its code from there.
 - The resource loader's log lines are written on the game's main thread (the log has no lock).
+- The debug readout shows each pass's GPU time (timestamp queries, read back a few frames later without waiting)
+  and a depth probe: the depth the game drew at the screen centre, under the player's feet (next to the feet's own
+  depth, so it shows whether something of the game's is in front) and under the mouse, each with the game-space point
+  it is. Both run only while the readout is on; under MSAA the probe is off and says so.
+- Fixed: `IDraw3D.Camera` stayed valid with the last field camera while the game drew no 3D frame (the sphere grid,
+  full-screen menus), so mods placing ImGui text from it kept showing it over the menu. The camera is now invalid
+  once no 3D frame has run for half a second; the debug readout says when its numbers are the last frame's.

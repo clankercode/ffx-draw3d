@@ -11,16 +11,20 @@ internal static class D3D {
     // DXGI_FORMAT
     public const uint FORMAT_UNKNOWN = 0, FORMAT_R32G32B32A32_FLOAT = 2, FORMAT_R32G32B32_FLOAT = 6, FORMAT_R32G32_FLOAT = 16,
         FORMAT_R8G8B8A8_UNORM = 28, FORMAT_R16_UINT = 57, FORMAT_R32_FLOAT = 41, FORMAT_R32_UINT = 42, FORMAT_R8_UNORM = 61,
-        FORMAT_D24_UNORM_S8_UINT = 45;
+        FORMAT_D24_UNORM_S8_UINT = 45, FORMAT_R24G8_TYPELESS = 44, FORMAT_R24_UNORM_X8_TYPELESS = 46;
 
     // D3D11_USAGE
-    public const uint USAGE_DEFAULT = 0, USAGE_IMMUTABLE = 1, USAGE_DYNAMIC = 2;
+    public const uint USAGE_DEFAULT = 0, USAGE_IMMUTABLE = 1, USAGE_DYNAMIC = 2, USAGE_STAGING = 3;
     // D3D11_BIND_FLAG
     public const uint BIND_VERTEX_BUFFER = 0x1, BIND_INDEX_BUFFER = 0x2, BIND_CONSTANT_BUFFER = 0x4, BIND_SHADER_RESOURCE = 0x8;
     // D3D11_CPU_ACCESS_FLAG
-    public const uint CPU_ACCESS_WRITE = 0x10000;
+    public const uint CPU_ACCESS_WRITE = 0x10000, CPU_ACCESS_READ = 0x20000;
     // D3D11_MAP
-    public const uint MAP_WRITE_DISCARD = 4, MAP_WRITE_NO_OVERWRITE = 5;
+    public const uint MAP_READ = 1, MAP_WRITE_DISCARD = 4, MAP_WRITE_NO_OVERWRITE = 5;
+    // D3D11_MAP_FLAG, D3D11_ASYNC_GETDATA_FLAG
+    public const uint MAP_FLAG_DO_NOT_WAIT = 0x100000, ASYNC_GETDATA_DONOTFLUSH = 0x1;
+    // DXGI_ERROR_WAS_STILL_DRAWING (Map with DO_NOT_WAIT on a resource the GPU still uses)
+    public const int DXGI_ERROR_WAS_STILL_DRAWING = unchecked((int)0x887A000A);
     // D3D11_PRIMITIVE_TOPOLOGY
     public const uint TOPOLOGY_TRIANGLELIST = 4;
     // D3D11_INPUT_CLASSIFICATION
@@ -50,7 +54,7 @@ internal static class D3D {
     public const uint TEXTURE_ADDRESS_WRAP = 1, TEXTURE_ADDRESS_CLAMP = 3;
 
     // D3D11_QUERY
-    public const uint QUERY_TIMESTAMP_DISJOINT = 1, QUERY_TIMESTAMP = 2;
+    public const uint QUERY_EVENT = 0, QUERY_OCCLUSION = 1, QUERY_TIMESTAMP = 2, QUERY_TIMESTAMP_DISJOINT = 3;
 
     // D3D11_FEATURE
     public const uint FEATURE_D3D11_OPTIONS = 5;
@@ -171,10 +175,13 @@ internal struct D3D11_QUERY_DESC {
     public uint Query, MiscFlags;
 }
 
-[StructLayout(LayoutKind.Sequential)]
+/// <summary>16 bytes as d3d11.h lays it out (UINT64 then BOOL, padded to 8). Explicit, because GetData rejects any
+///     other size (E_INVALIDARG) and a sequential layout's size follows the runtime's alignment of ulong, which is 4
+///     on some x86 runtimes (12 bytes).</summary>
+[StructLayout(LayoutKind.Explicit, Size = 16)]
 internal struct D3D11_QUERY_DATA_TIMESTAMP_DISJOINT {
-    public ulong Frequency;
-    public int Disjoint;
+    [FieldOffset(0)] public ulong Frequency;
+    [FieldOffset(8)] public int Disjoint;
 }
 
 [StructLayout(LayoutKind.Sequential)]

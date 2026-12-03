@@ -85,6 +85,9 @@ internal sealed unsafe partial class Backend : IDisposable {
             Game.Targets.ReportTarget(size);
             NoteTargets();
             if (size.X < 1 || size.Y < 1) { return default; }
+            ProbeFrame(p.Camera.D3dVp, size);   // the game's depth, before draw3d draws into it (debug readout only)
+            TimingFrame();
+            TimingBegin(GpuPass.World);
             Upload(p, out int lineBase, out int quadBase, out int triBase);
             SetFrame(p, size);
             LastDraws = 0;
@@ -92,7 +95,10 @@ internal sealed unsafe partial class Backend : IDisposable {
             DrawLayer(p, Layer.World, lineBase, quadBase, triBase, part: late ? WorldPart.Early : WorldPart.All);
             bool after = p.AfterPostQueued && KeepAfterPost(p, lineBase, quadBase, triBase);
             if (!p.AfterPostQueued && !late) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
-            return new Later(late, after, KeepOverlay(p, lineBase, quadBase, triBase));
+            TimingEnd(GpuPass.World);
+            var later = new Later(late, after, KeepOverlay(p, lineBase, quadBase, triBase));
+            if (!later.Late && !later.AfterPost && !later.Overlay) { TimingClose(); }
+            return later;
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }
@@ -325,5 +331,6 @@ internal sealed unsafe partial class Backend : IDisposable {
         Com.Clear(ref _quadIndices);
         Com.Clear(ref _fontSrv);
         Com.Clear(ref _fontTexture);
+        ReleaseReadout();
     }
 }

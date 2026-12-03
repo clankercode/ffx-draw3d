@@ -142,6 +142,9 @@ internal sealed class FramePacket {
     /// <summary>Resolved anchor positions for this frame (xyz game space, w = 1 valid / 0 absent), one per
     ///     <see cref="Anchors"/> entry; filled in the delegation after the build.</summary>
     public Vector4[] AnchorPositions = new Vector4[Recorder.MAX_ANCHORS];
+    /// <summary>The debug readout's depth probe: the player's feet in scene-target pixels (x, y) and their D3D depth (z)
+    ///     for this camera (main thread, only while the readout is on; NaN = none).</summary>
+    public Vector3 ProbePlayer = new(float.NaN);
     /// <summary>Seconds (wrapping hourly) for shader animation.</summary>
     public float Time;
     /// <summary>The game update that built it.</summary>
@@ -159,6 +162,7 @@ internal sealed class FramePacket {
     public void Reset() {
         LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = NextSequence = 0;
         AfterPostQueued = LateQueued = false;
+        ProbePlayer = new Vector3(float.NaN);
         ReleaseResources();
     }
 

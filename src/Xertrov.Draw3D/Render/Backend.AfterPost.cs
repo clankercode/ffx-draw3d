@@ -49,8 +49,11 @@ internal sealed unsafe partial class Backend {
             _ctx.OMSetRenderTargets(1, &rtv, dsv);
             var vp = new D3D11_VIEWPORT { Width = colour.Width, Height = colour.Height, MaxDepth = 1 };
             _ctx.RSSetViewports(1, &vp);
+            TimingBegin(GpuPass.AfterPost);
             SetFrame(p, new Vector2(colour.Width, colour.Height));
             DrawLayer(p, Layer.AfterPost, _afterLines, _afterQuads, _afterTris, depthless: dsv == null);
+            TimingEnd(GpuPass.AfterPost);
+            if (TimingOpen && !HasOverlayFor(p)) { TimingClose(); }   // the frame's last pass
         } finally {
             _ctx.OMSetRenderTargets(2, oldRtvs, oldDsv);
             Com.Release(oldRtvs[0]);

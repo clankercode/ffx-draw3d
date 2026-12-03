@@ -3,9 +3,25 @@ using Xertrov.Draw3D.Api;
 
 namespace Xertrov.Draw3D.Maths;
 
-/// <summary>An immutable <see cref="IDraw3DCamera"/> over one <see cref="CameraSnapshot"/> (any thread).</summary>
-internal sealed class SnapshotCamera(CameraSnapshot s, ScreenRect output) : IDraw3DCamera {
+/// <summary>An immutable <see cref="IDraw3DCamera"/> over one <see cref="CameraSnapshot"/> (any thread).
+///     <paramref name="stamp"/> is the <see cref="System.Diagnostics.Stopwatch"/> timestamp of the rendered frame that
+///     made it, so a reader can tell a current camera from one left over after the game stopped rendering 3D.</summary>
+internal sealed class SnapshotCamera(CameraSnapshot s, ScreenRect output, long stamp = 0) : IDraw3DCamera {
     public static readonly SnapshotCamera None = new(default, default);
+
+    /// <summary>How long a camera stays current without a new rendered 3D frame: a full-screen menu (the sphere grid),
+    ///     a movie or a load stops them, and the last field camera must not keep answering as valid.</summary>
+    public const double STALE_SECONDS = 0.5;
+
+    /// <summary>When the frame that made this camera ran (<see cref="System.Diagnostics.Stopwatch"/> ticks; 0 = never).</summary>
+    public long Stamp => stamp;
+
+    /// <summary>Seconds since <paramref name="stamp"/> at <paramref name="now"/> (both Stopwatch ticks); infinite for 0.</summary>
+    public static double Age(long stamp, long now) =>
+        stamp == 0 ? double.PositiveInfinity : (now - stamp) / (double)System.Diagnostics.Stopwatch.Frequency;
+
+    /// <summary>Whether a camera stamped <paramref name="stamp"/> is still current at <paramref name="now"/>.</summary>
+    public static bool Current(long stamp, long now) => Age(stamp, now) < STALE_SECONDS;
 
     public CameraSnapshot Snapshot => s;
     public bool IsValid => s.IsValid;

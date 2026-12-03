@@ -6,9 +6,10 @@ using Xertrov.Draw3D.Frame;
 namespace Xertrov.Draw3D;
 
 // The debug readout (setting debug.hud, design 6 "Settings"): a small ImGui window with draw3d's status, the frame's
-// items, vertices and draw calls, dropped and rejected draws, the packet pool, and one line per frame source and
-// retained scene (owner, order, items, vertices, build time). The main thread snapshots the numbers at most four
-// times a second into an immutable record; render_imgui (render thread) only reads the latest one.
+// items, vertices and draw calls, dropped and rejected draws, the packet pool, GPU times per pass and the depth probe
+// (Draw3DModule.Readout.cs), and one line per frame source and retained scene (owner, order, items, vertices, build
+// time). The main thread snapshots the numbers at most four times a second into an immutable record; render_imgui
+// (render thread) only reads the latest one.
 public sealed unsafe partial class Draw3DModule {
     private volatile bool _hud_on;
     private double _render_us, _overlay_us, _build_us;   // the last frame's costs (render thread / main thread)
@@ -36,6 +37,11 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.SetNextWindowBgAlpha(0.8f);
         if (!ImGui.Begin("draw3d", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing)) { ImGui.End(); return; }
         ImGui.TextUnformatted($"{h.Status}{(h.Reason != null ? $": {h.Reason}" : "")}  {h.Kind}  frame {h.Frame}  cuts {h.Cuts}");
+        double age = Maths.SnapshotCamera.Age(_camera.Stamp, System.Diagnostics.Stopwatch.GetTimestamp());
+        if (age >= Maths.SnapshotCamera.STALE_SECONDS) {
+            ImGui.TextUnformatted(double.IsInfinity(age) ? "no 3D frame yet"
+                                                          : $"no 3D frame for {age:0.0} s (menu, movie or load): the numbers are the last frame's");
+        }
         ImGui.TextUnformatted($"items {h.Items}  vertices {h.Vertices}  draws {_backend.LastDraws}  anchors {h.Anchors}");
         ImGui.TextUnformatted($"dropped {h.Dropped}  rejected {h.Rejected}  faults {h.Faults}");
         ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn} drawn, {h.OverlayDropped} superseded");
@@ -46,6 +52,7 @@ public sealed unsafe partial class Draw3DModule {
             ? $"world late: {_late_queued} queued, {_late_drawn} drawn, {_late_missed} missed"
             : "world late: off (all World items before the game's water)");
         ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} + late {_late_us:0} + after post {_afterpost_us:0} + overlay {_overlay_us:0} us (render thread)");
+        render_readout();
         ImGui.Separator();
         foreach (SourceStats s in h.Sources) {
             ImGui.TextUnformatted($"{s.Owner} {s.Kind} @{s.Order}: {(s.Disabled ? "disabled" : $"{s.Items} items, {s.Vertices} vertices, {s.Microseconds:0} us")}");
