@@ -23,7 +23,7 @@ internal sealed unsafe partial class Backend {
     }
 
     /// <summary>Whether the packet has Overlay items (the ring bases were kept by the World pass of the same frame).</summary>
-    public bool HasOverlayFor(FramePacket p) => HasLayer(p, Layer.Overlay) && _overlayLines + _overlayQuads + _overlayTris > -3;
+    public bool HasOverlayFor(FramePacket p) => HasLayer(p, Layer.Overlay);
 
     private static bool HasLayer(FramePacket p, Layer layer) {
         for (int i = 0; i < p.ItemCount; i++) {

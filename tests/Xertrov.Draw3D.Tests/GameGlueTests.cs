@@ -49,6 +49,10 @@ public unsafe class GameGlueTests {
         mem.Pointers[pm + 0x90] = depth; mem.Pointers[depth + 0x14] = 0xDE9;
         Assert.Equal((nint)0xC0FFEE, SceneTargets.ColourView(mem, colour));
         Assert.Equal((nint)0xDE9, SceneTargets.DepthView(mem, pm));
+        Assert.False(SceneTargets.Multisampled(mem, colour));
+        mem.Bytes[colour + 5] = 1;                       // MSAA on: views are TEXTURE2DMS (review r1 S1)
+        Assert.True(SceneTargets.Multisampled(mem, colour));
+        Assert.False(SceneTargets.Multisampled(mem, 0));
         mem.Bytes[colour + 4] = 2;                       // a cube target: its views are per face, not used
         Assert.Equal((nint)0, SceneTargets.ColourView(mem, colour));
         Assert.Equal((nint)0, SceneTargets.ColourView(mem, 0));

@@ -32,8 +32,9 @@ change.
   bright) and under its UI and screen fade, depth-tested against the scene, through a chaining hook on
   `PostProcessManager_renderBright`. Without the hook, or after 120 frames in a row without its callback, they draw
   with the World layer and the log says why. AfterPost never writes depth (`TestWrite` acts as `Test`). With MSAA
-  on (untested) they draw without the depth test and the log says so once. The debug readout shows the AfterPost
-  counts and its render-thread cost.
+  on in the game's settings they draw with the World layer too (the scene is resolved before the AfterPost point;
+  the log says so once). A missed AfterPost frame no longer drops that frame's Overlay items. The debug readout and
+  the stats line show the AfterPost counts, its render-thread cost, and why it is off when it is.
 - Fixed: drawings anchored to battle actors vanished a few frames before the screen faded at the end of a battle (an
   escape); they now stay until the battle scene is gone, fading with it.
 - Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with

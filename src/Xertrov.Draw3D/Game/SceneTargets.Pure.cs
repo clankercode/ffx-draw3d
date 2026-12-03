@@ -9,6 +9,10 @@ internal static class SceneTargets {
     ///     never bound as a render target).</summary>
     public static nint ColourView(IGameMemory mem, nint target) => View(mem, target, GameAddresses.TARGET_RTV);
 
+    /// <summary>Whether the render target <paramref name="target"/> is multisampled (byte +5; MSAA on).</summary>
+    public static bool Multisampled(IGameMemory mem, nint target) =>
+        target != 0 && mem.Byte(target + GameAddresses.TARGET_MULTISAMPLED) != 0;
+
     /// <summary>The depth-stencil view of the post-process manager <paramref name="pm"/>'s scene depth; 0 when none.</summary>
     public static nint DepthView(IGameMemory mem, nint pm) =>
         pm == 0 ? 0 : View(mem, mem.Pointer(pm + GameAddresses.PM_DEPTH), GameAddresses.TARGET_DSV);

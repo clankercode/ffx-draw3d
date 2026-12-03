@@ -118,8 +118,11 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- main thread: game updates ----
     private void on_post_update() {
         while (_loader_log.TryDequeue(out string? line)) { _logger.Warning(line); }
+        if (_backend.TargetsNote is string targets) { _backend.TargetsNote = null; _logger.Info(targets); }
         check_afterpost();
-        if (_backend.Warning is string w) { _backend.Warning = null; _logger.Warning(w); }
+        // review r1 N4: the latch sees every game tick (menus and loads too), so it resets between battles whether or
+        // not anything looks up an anchor; Tables() only reads it
+        _in_battle = _battle_actors.Update((sbyte)_mem.Byte(Base.Address + GameAddresses.G_BTL_STATUS));
         _ticks++;
         apply_enabled(_settings?.enabled.get() ?? true);
         _hud_on = _settings?.debug_hud.get() == true;
@@ -234,6 +237,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     }
 
     private BattleActorsLatch _battle_actors;
+    private volatile bool _in_battle;   // main thread: battle anchors resolve (the latch, updated every tick)
 
     /// <summary>Where the game keeps actors now (main thread).</summary>
     private ActorTables Tables() {
@@ -244,7 +248,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             FieldActors: _mem.Pointer(b + GameAddresses.G_ACTORS),
             FieldActorCount: ActorCount(b),
             BattleChrs: _mem.Pointer(b + GameAddresses.G_BTL_CHR_TOP),
-            InBattle: _battle_actors.Update(btl));
+            InBattle: _in_battle && btl != 0);
     }
 
     private static int ActorCount(nint b) {
@@ -256,6 +260,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     ///     finds the packet by serial, so a late callback never draws or frees a packet that was rented again). The
     ///     packet is marked Queued first: the render thread may run the callback before queueCallback returns.</summary>
     private void queue(nint renderer, FramePacket p, long f) {
+        afterpost_plan(p);
         _pool.Queued(p, f);
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
         int rc = queue_callback(renderer, RenderFn, PacketPool.Token(p.Serial));
@@ -276,7 +281,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _last_stats_s = now;
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
-                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}, "
+                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
                      + $"registered {_registered}, status {_status}");
     }
 

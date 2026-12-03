@@ -158,6 +158,7 @@ internal sealed class FramePacket {
 
     public void Reset() {
         LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = NextSequence = 0;
+        AfterPostQueued = false;
         ReleaseResources();
     }
 
@@ -165,6 +166,13 @@ internal sealed class FramePacket {
     ///     when the AfterPost callback is queued); 0 = none. Released through <see cref="ReleaseView"/> whenever the
     ///     packet is freed, drawn or not.</summary>
     public nint AfterPostRtv, AfterPostDsv;
+
+    /// <summary>Main thread: this packet's AfterPost callback was queued (review r1 S2). The World callback holds the
+    ///     packet for it only when set; otherwise it draws the AfterPost items itself. Set before queueCallback returns
+    ///     and read by the World callback of the same frame, which the render thread plays only after
+    ///     <c>PhyreScene_render</c> for that frame has returned (the order <see cref="PacketPool.STALE_FRAMES"/> rests
+    ///     on too).</summary>
+    public volatile bool AfterPostQueued;
 
     /// <summary>Releases one view reference (the module sets it to COM Release; tests count calls).</summary>
     public static Action<nint>? ReleaseView;

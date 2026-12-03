@@ -40,7 +40,7 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted($"dropped {h.Dropped}  rejected {h.Rejected}  faults {h.Faults}");
         ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn} drawn, {h.OverlayDropped} superseded");
         ImGui.TextUnformatted(_backend.AfterPostHooked
-            ? $"after post: {_afterpost_queued} queued, {_afterpost_drawn} drawn, {_afterpost_missed} missed{(_backend.AfterPostWithoutDepth ? " (no depth: MSAA)" : "")}"
+            ? $"after post: {_afterpost_queued} queued, {_afterpost_drawn} drawn, {_afterpost_missed} missed"
             : $"after post: drawn with the world ({_afterpost_off ?? "hook not installed"})");
         ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + after post {_afterpost_us:0} us + overlay {_overlay_us:0} us (render thread)");
         ImGui.Separator();

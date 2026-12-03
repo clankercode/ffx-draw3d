@@ -167,12 +167,14 @@ internal sealed class PacketPool {
 
     /// <summary>The AfterPost callback is done with the packet it took (render thread): AfterPostDrawing → Overlay when
     ///     <paramref name="keepForOverlay"/> (this frame's Present draws its Overlay items), else → Free. Any other state
-    ///     is left alone.</summary>
-    public void AfterPostDone(FramePacket p, bool keepForOverlay) {
+    ///     is left alone. True when the packet is now held for the Overlay layer.</summary>
+    public bool AfterPostDone(FramePacket p, bool keepForOverlay) {
         lock (_lock) {
             Slot? s = FindOrNull(p);
-            if (s == null || s.State != PacketState.AfterPostDrawing) { Strays++; return; }
-            if (keepForOverlay) { s.State = PacketState.Overlay; } else { Free(s); }
+            if (s == null || s.State != PacketState.AfterPostDrawing) { Strays++; return false; }
+            if (keepForOverlay) { s.State = PacketState.Overlay; return true; }
+            Free(s);
+            return false;
         }
     }
 

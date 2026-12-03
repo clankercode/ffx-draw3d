@@ -13,11 +13,6 @@ namespace Xertrov.Draw3D.Render;
 ///     from that callback (only the World callback writes the rings).</summary>
 internal sealed unsafe partial class Backend {
     private int _afterLines = -1, _afterQuads = -1, _afterTris = -1;
-    private bool _msaaWarned;
-
-    /// <summary>Set once when the scene depth is multisampled and the resolved colour is not: AfterPost items then draw
-    ///     without the depth test (the log says so once).</summary>
-    public bool AfterPostWithoutDepth { get; private set; }
 
     /// <summary>Whether the packet has AfterPost items; remembers the ring bases for <see cref="DrawAfterPost"/>.</summary>
     private bool KeepAfterPost(FramePacket p, int lineBase, int quadBase, int triBase) {
@@ -36,14 +31,13 @@ internal sealed unsafe partial class Backend {
     public void DrawAfterPost(FramePacket p, void* rtv, void* dsv) {
         if (!Ready || !p.Camera.IsValid || rtv == null) { return; }
         if (!Com.ViewTextureDesc(rtv, out D3D11_TEXTURE2D_DESC colour) || colour.Width < 1 || colour.Height < 1) { return; }
-        if (dsv != null && Com.ViewTextureDesc(dsv, out D3D11_TEXTURE2D_DESC depth) && depth.SampleDesc.Count != colour.SampleDesc.Count) {
-            // MSAA: the colour was resolved at endScene, the depth was not; D3D11 cannot bind the pair
-            if (!_msaaWarned) {
-                _msaaWarned = true;
-                AfterPostWithoutDepth = true;
-                Warning = $"AfterPost: the scene depth has {depth.SampleDesc.Count} samples and the colour {colour.SampleDesc.Count}; AfterPost items draw without the depth test";
-            }
-            dsv = null;
+        // Multisampled scene targets never get here: the main thread does not queue AfterPost for them (review r1 S1:
+        // createViews 0x00591460 makes the RTV and the DSV with the same sample count, and renderBright's endScene has
+        // already resolved the colour, so draws into it would miss this frame's picture).
+        if (colour.SampleDesc.Count != 1) { return; }
+        if (dsv != null && (!Com.ViewTextureDesc(dsv, out D3D11_TEXTURE2D_DESC depth) || depth.SampleDesc.Count != 1
+                            || depth.Width != colour.Width || depth.Height != colour.Height)) {
+            dsv = null;   // not the pair the main pass binds: draw without the depth test rather than fail the bind
         }
         SavedState saved;
         StateGuard.Save(_ctx, &saved);
@@ -66,6 +60,4 @@ internal sealed unsafe partial class Backend {
         }
     }
 
-    /// <summary>A one-time message for the module to log (render thread sets it; the module logs and clears it).</summary>
-    public string? Warning;
 }

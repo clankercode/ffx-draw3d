@@ -88,4 +88,7 @@ internal static class GameAddresses {
     ///     render target view, +0x14 the depth-stencil view, both made on first bind (<c>createViews</c> 0x00591460,
     ///     <c>bindRenderTargets</c> 0x0058c830; V, research section 8).</summary>
     public const int TARGET_KIND = 0x4, TARGET_RTV = 0x10, TARGET_DSV = 0x14;
+
+    /// <summary>Render target byte +5: multisampled (the views are TEXTURE2DMS; <c>createViews</c> 0x00591460; V).</summary>
+    public const int TARGET_MULTISAMPLED = 0x5;
 }

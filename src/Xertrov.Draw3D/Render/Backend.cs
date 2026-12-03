@@ -61,16 +61,16 @@ internal sealed unsafe partial class Backend : IDisposable {
         _fontSrv = _device.CreateShaderResourceView(_fontTexture, null, "font view");
     }
 
-    /// <summary>The <c>renderBright</c> hook is installed: AfterPost items wait for their own callback
-    ///     (<see cref="DrawAfterPost"/>) instead of drawing with the World layer. Written on the main thread (the
-    ///     first update; cleared when AfterPost gives up), read by the World callback on the render thread.</summary>
-    public volatile bool AfterPostHooked;
+    /// <summary>The <c>renderBright</c> hook is installed and AfterPost has not given up (main thread only: it decides
+    ///     whether a packet's AfterPost callback is queued; the render thread follows
+    ///     <see cref="FramePacket.AfterPostQueued"/>).</summary>
+    public bool AfterPostHooked;
 
     /// <summary>What the World callback left for later passes of this frame.</summary>
     public readonly record struct Later(bool AfterPost, bool Overlay);
 
-    /// <summary>Draws the packet's World-layer items, and its AfterPost items after them when the AfterPost hook is not
-    ///     installed. Saves and restores every state it touches. Returns which later passes have items: AfterPost
+    /// <summary>Draws the packet's World-layer items, and its AfterPost items after them when no AfterPost callback was
+    ///     queued for the packet (<see cref="FramePacket.AfterPostQueued"/>: no hook, a miss, or the session gave up). Saves and restores every state it touches. Returns which later passes have items: AfterPost
     ///     (<see cref="DrawAfterPost"/>, its callback later in this frame's commands) and Overlay
     ///     (<see cref="DrawOverlay"/>, this frame's Present); their vertices stay in the rings until then.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -81,17 +81,40 @@ internal sealed unsafe partial class Backend : IDisposable {
         try {
             Viewport(out Vector2 size);
             Game.Targets.ReportTarget(size);
+            NoteTargets();
             if (size.X < 1 || size.Y < 1) { return default; }
             Upload(p, out int lineBase, out int quadBase, out int triBase);
             SetFrame(p, size);
             LastDraws = 0;
             DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
-            bool after = AfterPostHooked && KeepAfterPost(p, lineBase, quadBase, triBase);
-            if (!AfterPostHooked) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
+            bool after = p.AfterPostQueued && KeepAfterPost(p, lineBase, quadBase, triBase);
+            if (!p.AfterPostQueued) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
             return new Later(after, KeepOverlay(p, lineBase, quadBase, triBase));
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }
+    }
+
+    private uint _seenSamples;
+
+    /// <summary>A line for the log (render thread sets it, the module logs and clears it): the World pass's bound
+    ///     colour and depth sample counts, the first time and whenever they change (MSAA in the game's settings).</summary>
+    public volatile string? TargetsNote;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void NoteTargets() {
+        void** rtv = stackalloc void*[1];
+        void* dsv = null;
+        rtv[0] = null;
+        _ctx.OMGetRenderTargets(1, rtv, &dsv);
+        uint c = rtv[0] != null && Com.ViewTextureDesc(rtv[0], out D3D11_TEXTURE2D_DESC cd) ? cd.SampleDesc.Count : 0;
+        uint d = dsv != null && Com.ViewTextureDesc(dsv, out D3D11_TEXTURE2D_DESC dd) ? dd.SampleDesc.Count : 0;
+        Com.Release(rtv[0]);
+        Com.Release(dsv);
+        uint key = c << 8 | d;
+        if (key == _seenSamples) { return; }
+        _seenSamples = key;
+        TargetsNote = $"world pass targets: colour {c} sample(s), depth {d} sample(s)";
     }
 
     private void Viewport(out Vector2 size) {

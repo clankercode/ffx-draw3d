@@ -51,10 +51,18 @@ public sealed unsafe partial class Draw3DModule {
                           : "AfterPost: renderBright hook not installed; AfterPost items draw with the world (see the Fahrenheit log)");
     }
 
-    /// <summary>The world delegation queued <paramref name="p"/>: remember it for this frame's renderBright when it has
-    ///     AfterPost items (main thread).</summary>
+    /// <summary>Main thread, before the World callback is queued: whether this packet waits for an AfterPost callback
+    ///     (<see cref="FramePacket.AfterPostQueued"/>, decided here so the World callback never depends on what the main
+    ///     thread does later in the frame; review r1 S2). Its renderBright queues that callback, with the scene views
+    ///     or, on a miss, without them (the callback then hands the packet to the Overlay layer and draws nothing).</summary>
+    private void afterpost_plan(FramePacket p) {
+        p.AfterPostQueued = _backend.AfterPostHooked && HasAfterPost(p);
+    }
+
+    /// <summary>The world delegation queued <paramref name="p"/>: remember it for this frame's renderBright when it waits
+    ///     for an AfterPost callback (main thread).</summary>
     private void afterpost_candidate(FramePacket p) {
-        _afterpost_candidate = _backend.AfterPostHooked && HasAfterPost(p) ? p : null;
+        _afterpost_candidate = p.AfterPostQueued ? p : null;
     }
 
     /// <summary>The world delegation starts a frame (main thread): a candidate still set means the last frame's
@@ -66,17 +74,23 @@ public sealed unsafe partial class Draw3DModule {
         afterpost_miss("renderBright did not run after the world pass");
     }
 
-    /// <summary>This frame's AfterPost callback could not be queued (main thread): its packet is reclaimed as stale and
-    ///     its AfterPost items are not drawn. After <see cref="AFTERPOST_GIVE_UP"/> in a row, AfterPost items draw with
+    /// <summary>This frame's AfterPost items cannot be drawn after post-processing (main thread): no scene view, a
+    ///     failed queue, or no renderBright. Its AfterPost items are not drawn this frame. After <see cref="AFTERPOST_GIVE_UP"/> in a row, AfterPost items draw with
     ///     the World layer again and the log says why.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void afterpost_miss(string why) {
         _afterpost_missed++;
         if (++_afterpost_miss_run < AFTERPOST_GIVE_UP || !_backend.AfterPostHooked) { return; }
+        afterpost_give_up($"{AFTERPOST_GIVE_UP} frames in a row without the AfterPost callback ({why})", why);
+    }
+
+    /// <summary>AfterPost items draw with the World layer for the rest of the session (main thread).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void afterpost_give_up(string message, string reason) {
         _backend.AfterPostHooked = false;
         _afterpost_candidate = null;
-        _afterpost_off = why;
-        _logger.Warning($"AfterPost: {AFTERPOST_GIVE_UP} frames in a row without the AfterPost callback ({why}); AfterPost items draw with the world for this session");
+        _afterpost_off = reason;
+        _logger.Warning($"AfterPost: {message}; AfterPost items draw with the world for this session");
     }
 
     private static bool HasAfterPost(FramePacket p) {
@@ -100,14 +114,30 @@ public sealed unsafe partial class Draw3DModule {
     private static nint AfterPostFn => (nint)(delegate* unmanaged[Cdecl]<nint*, void>)&on_afterpost;
 
     private void queue_afterpost(nint renderer, nint target, nint pm, FramePacket p) {
-        nint rtv = SceneTargets.ColourView(_mem, target), dsv = SceneTargets.DepthView(_mem, pm);
-        if (rtv == 0 || renderer == 0) { afterpost_miss("no scene colour view"); return; }   // the packet is reclaimed as stale
-        Com.AddRef((void*)rtv);
-        if (dsv != 0) { Com.AddRef((void*)dsv); }
-        p.AfterPostRtv = rtv;        // released with the packet (FramePacket.ReleaseViews), drawn or not
-        p.AfterPostDsv = dsv;
+        if (renderer == 0) { afterpost_miss("no renderer"); return; }   // reclaimed as stale (its Overlay items too)
+        bool views = true;
+        if (SceneTargets.Multisampled(_mem, target)) {
+            // review r1 S1: renderBright's endScene already resolved the multisampled colour; drawing into it now
+            // would miss this frame's picture. The World layer is drawn before that resolve.
+            afterpost_give_up("the scene is multisampled (MSAA on)", "MSAA on");
+            views = false;
+        }
+        nint rtv = views ? SceneTargets.ColourView(_mem, target) : 0, dsv = views ? SceneTargets.DepthView(_mem, pm) : 0;
+        if (views && rtv == 0) { afterpost_miss("no scene colour view"); views = false; }
+        if (views) {
+            Com.AddRef((void*)rtv);
+            if (dsv != 0) { Com.AddRef((void*)dsv); }
+            p.AfterPostRtv = rtv;    // released with the packet (FramePacket.ReleaseViews), drawn or not
+            p.AfterPostDsv = dsv;
+        }
+        // queued with or without views: the World callback already decided to hold the packet for this callback, which
+        // hands it to the Overlay layer (review r1 S2: a miss must not drop the frame's Overlay items)
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
-        if (queue_callback(renderer, AfterPostFn, PacketPool.Token(p.Serial)) != 0) { afterpost_miss("queueCallback failed"); return; }
+        if (queue_callback(renderer, AfterPostFn, PacketPool.Token(p.Serial)) != 0) {
+            afterpost_miss("queueCallback failed");   // reclaimed as stale (its Overlay items too); the ring was full
+            return;
+        }
+        if (!views) { return; }
         _afterpost_queued++;
         _afterpost_miss_run = 0;
     }
@@ -130,6 +160,7 @@ public sealed unsafe partial class Draw3DModule {
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool draw_afterpost(FramePacket p) {
         if (_render_broken || !_enabled) { return false; }
+        if (p.AfterPostRtv == 0) { return _backend.HasOverlayFor(p); }   // a miss: nothing after post, the Overlay still
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         _backend.DrawAfterPost(p, (void*)p.AfterPostRtv, (void*)p.AfterPostDsv);
         _afterpost_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
@@ -139,12 +170,10 @@ public sealed unsafe partial class Draw3DModule {
 
     private void afterpost_done(FramePacket p, bool overlay) {
         p.ReleaseViews();
-        if (overlay) {
-            if (_overlay_held != null) { _pool.OverlayDone(_overlay_held); _overlay_dropped++; }
-            _pool.AfterPostDone(p, keepForOverlay: true);
-            _overlay_held = p;
-        } else {
-            _pool.AfterPostDone(p, keepForOverlay: false);
-        }
+        if (!overlay) { _pool.AfterPostDone(p, keepForOverlay: false); return; }
+        FramePacket? previous = _overlay_held;
+        if (!_pool.AfterPostDone(p, keepForOverlay: true)) { return; }
+        if (previous != null) { _pool.OverlayDone(previous); _overlay_dropped++; }
+        _overlay_held = p;
     }
 }

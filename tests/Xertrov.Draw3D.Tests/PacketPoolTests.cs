@@ -168,12 +168,37 @@ public class PacketPoolTests {
         pool.TakeForRender(Tok(a));
         Assert.True(pool.HoldForAfterPost(a));
         pool.TakeForAfterPost(Tok(a));
-        pool.AfterPostDone(a, keepForOverlay: true);
+        Assert.True(pool.AfterPostDone(a, keepForOverlay: true));
         Assert.Equal(PacketState.Overlay, pool.StateOf(a));
         Assert.True(pool.BeginOverlay(a));
         pool.OverlayDone(a);
         Assert.Equal(PacketState.Free, pool.StateOf(a));
         Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void afterpost_done_says_whether_it_kept_the_packet_for_overlay() {
+        // review r1 N3: the module sets _overlay_held only when the pool really holds the packet for the Overlay layer
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        pool.HoldForAfterPost(a);
+        Assert.False(pool.AfterPostDone(a, keepForOverlay: true));   // not taken by the AfterPost callback: a stray
+        Assert.Equal(1, pool.Strays);
+        pool.TakeForAfterPost(Tok(a));
+        Assert.False(pool.AfterPostDone(a, keepForOverlay: false));  // freed, not kept
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+    }
+
+    [Fact]
+    public void a_reset_packet_waits_for_no_afterpost_callback() {
+        // review r1 S2: the hold decision is per packet, made when it is queued; a re-rented packet starts without it
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        a.AfterPostQueued = true;
+        a.Reset();
+        Assert.False(a.AfterPostQueued);
     }
 
     [Fact]
