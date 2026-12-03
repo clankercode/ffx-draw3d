@@ -14,7 +14,13 @@ started before failing. It reads only the new log of its own launch, and fails o
 room, missing shot or stats field, or a resize Widerscreen did not commit at each size in turn. It restores the
 settings and load order byte for byte after the game has stopped (`scripts/live/test-proof-run.sh`: 28 cases with
 every external command faked, run in CI). The slot must stay assigned to the run for its whole length: tmc has no
-compare-and-stop. It has not yet been run against a live game in this form. Every control call goes
+compare-and-stop. First live run (build 2cb80ed, slot 28, 2026-12-04): `esc` passed (Esc paused and closed in the
+field and in battle, 623 frames, 0 faults) and `stress` passed (4 127 frames, 0 faults; both phases and both callback
+kinds logged; the sample unloaded for the run and the settings and load order restored byte for byte, the game
+stopped). Its stress figures, at the tree's 30 fps on a busier host: `Lines(span)` build median 1.03 ms (52 % of
+frames over 1 ms), callback exclusive median 19 µs (2.2 % over 50 µs), GPU median 0.22 ms per sampled frame
+(`docs/evidence/2026-12-04-proof-run-stress-2cb80ed.txt`). The runner leaves fps-unlock as the tree has it; the
+criterion 4 row's 60 fps gate set it by hand. Every control call goes
 through `scripts/live/ctl.py`, which refuses instance 21's port (27331) and the live servers' ports before connecting
 (`scripts/live/test-ctl.py`, run in CI).
 
