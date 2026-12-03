@@ -21,6 +21,7 @@
 #   D3_PREPARE   ff33's scripts/tmc-prepare-fahrenheit.sh (tmc's --prepare hook for a Fahrenheit tree)
 #   D3_CP        control checkpoint to load (default: Luca bridge, room 123; loads from a scratch slot >= 200)
 #   D3_CTL       path to ctl.py (override for tests)
+#   D3_NOTE      the tmc note prefix (default "draw3d proof"; the leg's name is appended)
 #   OUT          where shots and raw logs go (default /tmp/draw3d-proof-<check>)
 # Game-free regression tests: bash scripts/live/test-proof-run.sh
 set -euo pipefail
@@ -259,7 +260,7 @@ boot() { # boot <note> [display size]
     trap 'signal_status=130' INT
     trap 'signal_status=143' TERM
     if FF33_FH_HOME=$H FF33_MAX_FPS=120 tmc launch --game ffx -i "$N" --wait 0 \
-        --holder ffx-draw3d --slug "$slug" --note "draw3d proof: $1" \
+        --holder ffx-draw3d --slug "$slug" --note "${D3_NOTE:-draw3d proof}: $1" \
         --prepare "$PREPARE" --exe "$H/bin/fhstage0.exe" --exe-arg '{game_exe}' \
         --max-fps 120 --resolution 1920x1080 --display-size "${2:-1920x1080}"; then
         owned=1
