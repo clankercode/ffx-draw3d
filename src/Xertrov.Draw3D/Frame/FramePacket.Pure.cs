@@ -100,7 +100,8 @@ internal struct DrawItem {
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>
-internal readonly record struct PacketMark(int Lines, int Quads, int Tris, int Items, int Anchors, int Textures, int Meshes);
+internal readonly record struct PacketMark(int Lines, int Quads, int Tris, int Items, int Anchors, int Textures, int Meshes,
+                                           int Dropped, int Rejected);
 
 /// <summary>A game update's draws (design 4.2): immutable once published, camera-independent, reused from a pool.
 ///     Arrays grow by doubling and never shrink, so a steady scene allocates nothing.</summary>
@@ -147,7 +148,7 @@ internal sealed class FramePacket {
         Meshes.Clear();
     }
 
-    public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count);
+    public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count, Dropped, Rejected);
 
     /// <summary>Removes everything recorded after <paramref name="m"/>.</summary>
     public void Rollback(PacketMark m) {
@@ -156,6 +157,8 @@ internal sealed class FramePacket {
         TriCount = m.Tris;
         ItemCount = m.Items;
         AnchorCount = m.Anchors;
+        Dropped = m.Dropped;
+        Rejected = m.Rejected;
         Textures.RemoveRange(m.Textures, Textures.Count - m.Textures);
         Meshes.RemoveRange(m.Meshes, Meshes.Count - m.Meshes);
     }

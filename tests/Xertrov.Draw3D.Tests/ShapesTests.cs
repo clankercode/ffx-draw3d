@@ -131,4 +131,14 @@ public class ShapesTests {
     public void vertex_struct_sizes_match_their_constants() {
         Assert.Equal((LineVert.SIZE, MeshVert.SIZE, QuadVert.SIZE), (Marshal.SizeOf<LineVert>(), Marshal.SizeOf<MeshVert>(), Marshal.SizeOf<QuadVert>()));
     }
+
+    [Fact]
+    public void wire_capsule_caps_bulge_out_past_the_ends() {
+        // review r1 #10: the cap arcs swept into the body; a capsule spans [-r, len + r] along its axis
+        var s = new Lines();
+        Shapes.WireCapsule(s, Vector3.Zero, new Vector3(0, 10, 0), 2);
+        float minY = s.Segs.Min(x => MathF.Min(x.A.Y, x.B.Y)), maxY = s.Segs.Max(x => MathF.Max(x.A.Y, x.B.Y));
+        Assert.Equal(-2f, minY, 2);
+        Assert.Equal(12f, maxY, 2);
+    }
 }

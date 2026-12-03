@@ -16,7 +16,9 @@ public interface IDraw3DScene : IDisposable {
 
 /// <summary>A retained object. Safe from any thread.</summary>
 public interface IDraw3DObject : IDisposable {
-    /// <summary>Applied to the recorded geometry (game space). Changing it costs nothing extra per frame.</summary>
+    /// <summary>Applied to the recorded geometry (game space). Changing it costs nothing extra per frame. Geometry
+    ///     recorded relative to an anchor gets the transform's rotation and scale about the anchor (its translation
+    ///     does not move anchored geometry).</summary>
     Matrix4x4 Transform { get; set; }
     /// <summary>False hides the object.</summary>
     bool Visible { get; set; }

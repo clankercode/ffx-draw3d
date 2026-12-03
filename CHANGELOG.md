@@ -30,5 +30,11 @@ change.
   `IDraw3D.MeasureLabel` (draw3d pixels, any thread).
 - Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with
   the x-ray hidden pass like the text.
+- `LineVertex.Color`, `PointVertex.Color` and `BillboardInstance.Color` are `Color4?`: null takes the style's colour
+  (before, a vertex without a colour was transparent black and drew nothing).
+- The built-in font covers Latin-1 (U+00A0..U+00FF: accented names), as the design promised.
+- Fixed: wire capsule caps bulged into the body; a rejected middle point could give an item a NaN sort centre; a
+  source that threw kept its dropped/rejected counts; `Lines(span)` with an odd count now counts the unpaired vertex
+  as rejected.
 - `IDraw3DCamera.CutIndex`: counts camera cuts. `SceneKind.Battle` now covers the whole battle (load, fight with
   summons and overdrives, closing camera, fanfare and fade); it was Field3D from the battle's end status on.

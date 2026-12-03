@@ -133,8 +133,9 @@ internal static class Shapes {
         int half = Math.Max(6, s / 2);
         foreach (Vector3 side in (ReadOnlySpan<Vector3>)[u, v]) {
             Vector3 plane = Vector3.Cross(side, n);
-            Arc(sink, b, r, plane, side, -MathF.PI, half);   // over the top of b, away from a
-            Arc(sink, a, r, plane, side, MathF.PI, half);    // under a
+            // the arc's second axis is plane × side = n (towards b), so +pi at b sweeps beyond b and -pi at a beyond a
+            Arc(sink, b, r, plane, side, MathF.PI, half);
+            Arc(sink, a, r, plane, side, -MathF.PI, half);
         }
     }
 

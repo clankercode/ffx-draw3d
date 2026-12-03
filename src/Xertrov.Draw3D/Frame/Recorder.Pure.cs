@@ -154,6 +154,23 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     private void Reject() => _p.Rejected++;
 
+    /// <summary>A bulk vertex's colour times the style's (null = the style's colour).</summary>
+    private uint Tinted(Color4? c) => c is Color4 v ? Pack.Mul(_rgba, v.ToRgba8()) : _rgba;
+
+    /// <summary>The mean of the finite points (the sort centre must never be NaN); zero when there are none.</summary>
+    private static Vector3 FiniteCentre(ReadOnlySpan<Vector3> points) {
+        var c = new CentreSum();
+        foreach (Vector3 p in points) { if (Ok(p)) { c.Add(p); } }
+        return c.Value;
+    }
+
+    private struct CentreSum {
+        private Vector3 _sum;
+        private int _n;
+        public void Add(Vector3 p) { _sum += p; _n++; }
+        public readonly Vector3 Value => _n > 0 ? _sum / _n : Vector3.Zero;
+    }
+
     /// <summary>A position through the transform stack (full for world positions, rotation and scale only for
     ///     positions relative to an anchor), then shifted by the anchor scope's offset.</summary>
     private Vector3 X(Vector3 p) =>
@@ -213,7 +230,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void EndItem(Vector3 centre) {
         int count = StreamEnd() - _start;
         if (count <= 0 || _skip) { return; }
-        Vector3 c = X(centre);
+        Vector3 c = X(Ok(centre) ? centre : Vector3.Zero);
         if (_key.Depth == DepthMode.XRay) {
             PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
             Color4 dim = Color4.Rgba(1, 1, 1, _xrayAlpha);
@@ -356,7 +373,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
         for (int i = 0; i + 1 < points.Length; i++) { Segment(points[i], points[i + 1]); }
         if (closed && points.Length > 2) { Segment(points[^1], points[0]); }
-        EndItem(points[points.Length / 2]);
+        EndItem(FiniteCentre(points));
     }
 
     /// <summary>One segment of a multi-segment call: counts bad input once per bad segment.</summary>
@@ -393,7 +410,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Seg(ta, tb, along, along + len, d);
             along += len;
         }
-        EndItem(points[points.Length / 2]);
+        EndItem(FiniteCentre(points));
     }
 
     public void Arrow(Vector3 from, Vector3 to, float headSize) => Arrow(from, to, headSize, Style);
@@ -426,12 +443,16 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Lines(ReadOnlySpan<LineVertex> vertices, DrawStyle style) {
         if (vertices.Length < 2) { return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
+        if ((vertices.Length & 1) != 0) { _p.Rejected++; }       // the unpaired last vertex
+        var centre = new CentreSum();
         for (int i = 0; i + 1 < vertices.Length; i += 2) {
             LineVertex va = vertices[i], vb = vertices[i + 1];
             if (!Ok(va.Position) || !Ok(vb.Position)) { _p.Rejected++; continue; }
-            Seg(X(va.Position), X(vb.Position), 0, 0, 0, Pack.Mul(_rgba, va.Color.ToRgba8()), Pack.Mul(_rgba, vb.Color.ToRgba8()));
+            Seg(X(va.Position), X(vb.Position), 0, 0, 0, Tinted(va.Color), Tinted(vb.Color));
+            centre.Add(va.Position);
+            centre.Add(vb.Position);
         }
-        EndItem(vertices[vertices.Length / 2].Position);
+        EndItem(centre.Value);
     }
 
     public void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor) =>
@@ -450,14 +471,16 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, null);
         uint styleRgba = _rgba;
         float mode = _width < 0 ? 1f : 0f;
+        var centre = new CentreSum();
         foreach (PointVertex p in points) {
             if (!Ok(p.Position)) { _p.Rejected++; continue; }
             float size = Positive(p.Size) ? p.Size : MathF.Abs(_width);
-            _rgba = Pack.Mul(styleRgba, p.Color.ToRgba8());
+            _rgba = p.Color is Color4 pc ? Pack.Mul(styleRgba, pc.ToRgba8()) : styleRgba;
             Quad(p.Position, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, mode);
+            centre.Add(p.Position);
         }
         _rgba = styleRgba;
-        EndItem(points[points.Length / 2].Position);
+        EndItem(centre.Value);
     }
 
     public void Point(Vector3 position) => Point(position, Style);
@@ -647,7 +670,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             if (!Ok(a) || !Ok(b) || !Ok(c)) { _p.Rejected++; continue; }
             Shapes.Triangle(this, a, b, c);
         }
-        EndItem(positions[positions.Length / 2]);
+        EndItem(FiniteCentre(positions));
     }
 
     public void Mesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
@@ -759,7 +782,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         foreach (BillboardInstance b in items) {
             if (!Ok(b.Position)) { _p.Rejected++; continue; }
             float size = Positive(b.Size) ? b.Size : fallback;
-            _rgba = Pack.Mul(styleRgba, b.Color.ToRgba8());
+            _rgba = b.Color is Color4 bc ? Pack.Mul(styleRgba, bc.ToRgba8()) : styleRgba;
             float rot = float.IsFinite(b.Rotation) ? b.Rotation : 0f;
             if (rot == 0f) {
                 Quad(b.Position, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, mode);

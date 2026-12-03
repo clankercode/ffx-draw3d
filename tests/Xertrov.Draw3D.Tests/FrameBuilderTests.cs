@@ -252,4 +252,19 @@ public class FrameBuilderTests {
         writer.Join();
         Assert.Null(error);
     }
+
+    [Fact]
+    public void rollback_restores_the_dropped_and_rejected_counts() {
+        // review r1 #7: a source that hit the limit and rejected input, then threw, left its counts behind
+        var b = new FrameBuilder { Limits = new RecorderLimits(8) };
+        b.CreateContext("bad", "").AddFrameSource(f => {
+            for (int i = 0; i < 10; i++) { f.Line(Vector3.Zero, Vector3.One + new Vector3(i, 0, 0)); }
+            f.Line(new Vector3(float.NaN), Vector3.One);
+            throw new InvalidOperationException("x");
+        });
+        FramePacket p = Build(b);
+        Assert.Equal(0, p.TotalVertices);
+        Assert.Equal(0, p.Dropped);
+        Assert.Equal(0, p.Rejected);
+    }
 }

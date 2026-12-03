@@ -151,8 +151,8 @@ public readonly record struct DashStyle {
 public readonly record struct LineVertex {
     /// <summary>Position in game space.</summary>
     public Vector3 Position { get; init; }
-    /// <summary>Colour; the style's colour multiplies it.</summary>
-    public Color4 Color { get; init; }
+    /// <summary>Colour, multiplied by the style's; null = white (the style's colour as it is).</summary>
+    public Color4? Color { get; init; }
 }
 
 /// <summary>One square for <see cref="IDraw3DFrame.Billboards(ReadOnlySpan{BillboardInstance}, DrawStyle)"/>.</summary>
@@ -161,8 +161,8 @@ public readonly record struct BillboardInstance {
     public Vector3 Position { get; init; }
     /// <summary>Width and height (pixels or world units per the style); 0 or less = the style's thickness.</summary>
     public float Size { get; init; }
-    /// <summary>Colour; the style's colour multiplies it.</summary>
-    public Color4 Color { get; init; }
+    /// <summary>Colour, multiplied by the style's; null = white (the style's colour as it is).</summary>
+    public Color4? Color { get; init; }
     /// <summary>Rotation on screen in radians (clockwise, as y points down on screen).</summary>
     public float Rotation { get; init; }
 }
@@ -171,8 +171,8 @@ public readonly record struct BillboardInstance {
 public readonly record struct PointVertex {
     /// <summary>Position in game space.</summary>
     public Vector3 Position { get; init; }
-    /// <summary>Colour; the style's colour multiplies it.</summary>
-    public Color4 Color { get; init; }
+    /// <summary>Colour, multiplied by the style's; null = white (the style's colour as it is).</summary>
+    public Color4? Color { get; init; }
     /// <summary>Diameter (pixels or world units per the style); 0 or less = the style's thickness.</summary>
     public float Size { get; init; }
 }

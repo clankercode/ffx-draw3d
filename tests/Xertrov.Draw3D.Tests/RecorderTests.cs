@@ -856,4 +856,49 @@ public class RecorderTests {
             return true;
         }
     }
+
+    // ---- core review r1 ----
+
+    [Fact]
+    public void bulk_vertices_without_a_colour_take_the_style_colour() {
+        // review r1 #5: default(Color4) is transparent black, so a LineVertex/PointVertex/BillboardInstance without a
+        // colour drew nothing; a null colour now means "the style's colour"
+        (Recorder r, FramePacket p) = New();
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }], DrawStyle.Of(Color4.Red));
+        Assert.All(p.Lines[..4], v => Assert.Equal(Color4.Red.ToRgba8(), v.Rgba));
+        r.Points([new PointVertex { Position = A }], DrawStyle.Of(Color4.Green));
+        Assert.Equal(Color4.Green.ToRgba8(), p.Quads[0].Rgba);
+        r.Billboards([new BillboardInstance { Position = A }], DrawStyle.Of(Color4.Blue));
+        Assert.Equal(Color4.Blue.ToRgba8(), p.Quads[4].Rgba);
+        // an explicit colour still multiplies the style's
+        r.Lines([new LineVertex { Position = A, Color = Color4.Transparent }, new LineVertex { Position = B }], DrawStyle.Of(Color4.Red));
+        Assert.Equal(0u, p.Lines[4].Rgba);
+    }
+
+    [Fact]
+    public void rejected_middle_points_never_make_a_nan_sort_centre() {
+        // review r1 #6: the item centre was the middle INPUT point even when it was rejected
+        (Recorder r, FramePacket p) = New();
+        Vector3 nan = new(float.NaN, 0, 0);
+        r.Polyline([A, B, nan, A, B], false);
+        r.Path([A, B, nan, A, B], 1f);
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = nan },
+                 new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = A }]);
+        r.Points([new PointVertex { Position = A }, new PointVertex { Position = nan }, new PointVertex { Position = B }]);
+        r.Triangles([A, B, A + Vector3.UnitX, nan, B, A, B, A, B + Vector3.UnitY], default);
+        Assert.True(p.ItemCount > 0);
+        for (int i = 0; i < p.ItemCount; i++) {
+            Vector3 c = p.Items[i].Centre;
+            Assert.True(float.IsFinite(c.X) && float.IsFinite(c.Y) && float.IsFinite(c.Z), $"item {i}: {c}");
+        }
+    }
+
+    [Fact]
+    public void lines_with_an_odd_count_count_the_unpaired_vertex() {
+        // review r1 #12: bad input is counted
+        (Recorder r, FramePacket p) = New();
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = A }]);
+        Assert.Equal(4, p.LineCount);
+        Assert.Equal(1, p.Rejected);
+    }
 }

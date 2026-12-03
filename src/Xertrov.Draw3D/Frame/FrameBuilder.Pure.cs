@@ -314,7 +314,7 @@ internal sealed class FrameBuilder {
             bool identity = t.IsIdentity;
             int lineBase = target.LineCount / 4, quadBase = target.QuadCount / 4, triBase = target.TriCount;
             int texBase = target.Textures.Count, meshBase = target.Meshes.Count;
-            Span<int> anchorMap = src.AnchorCount <= 64 ? stackalloc int[src.AnchorCount] : new int[src.AnchorCount];
+            Span<int> anchorMap = stackalloc int[Recorder.MAX_ANCHORS];   // the table never holds more (no per-frame allocation)
             int anchorsBefore = target.AnchorCount;
             for (int i = 0; i < src.AnchorCount; i++) {
                 anchorMap[i] = AnchorSlot(target, src.Anchors[i]);

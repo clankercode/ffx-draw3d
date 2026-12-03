@@ -24,7 +24,7 @@ M ApiVersion const int Major
 M ApiVersion const int Minor
 M ApiVersion string Text { get;  }
 T BillboardInstance struct : System.IEquatable<BillboardInstance>
-M BillboardInstance Color4 Color { get; init; }
+M BillboardInstance Color4? Color { get; init; }
 M BillboardInstance System.Numerics.Vector3 Position { get; init; }
 M BillboardInstance float Rotation { get; init; }
 M BillboardInstance float Size { get; init; }
@@ -265,7 +265,7 @@ T Lighting enum : System.IComparable, System.IConvertible, System.IFormattable, 
 M Lighting Unlit = 0
 M Lighting SimpleLit = 1
 T LineVertex struct : System.IEquatable<LineVertex>
-M LineVertex Color4 Color { get; init; }
+M LineVertex Color4? Color { get; init; }
 M LineVertex System.Numerics.Vector3 Position { get; init; }
 M LineVertex bool Equals(LineVertex)
 T MarkerStyle struct : System.IEquatable<MarkerStyle>
@@ -291,7 +291,7 @@ T MeshTopology enum : System.IComparable, System.IConvertible, System.IFormattab
 M MeshTopology Triangles = 0
 M MeshTopology Lines = 1
 T PointVertex struct : System.IEquatable<PointVertex>
-M PointVertex Color4 Color { get; init; }
+M PointVertex Color4? Color { get; init; }
 M PointVertex System.Numerics.Vector3 Position { get; init; }
 M PointVertex float Size { get; init; }
 M PointVertex bool Equals(PointVertex)

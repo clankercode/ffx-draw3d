@@ -2,11 +2,12 @@ using System.Numerics;
 
 namespace Xertrov.Draw3D.Geometry;
 
-/// <summary>The maths of <c>vs_line</c> (Shaders/line.hlsl), mirrored in C# so the tests can check it. A segment's
-///     corner is expanded in clip space: both ends are projected, the segment is clipped to the near plane (w above
-///     <see cref="NEAR_W"/>) so a line passing the camera never flips, and the corner moves perpendicular to the
-///     segment's screen direction by half the width. Keep this and the HLSL in step: a test compares them on the
-///     shader's own numbers (ShaderMirrorTests).</summary>
+/// <summary>The geometric core of <c>vs_line</c> (Shaders/draw3d.hlsl), mirrored in C# so the tests can check it: the
+///     near-plane clip (w above <see cref="NEAR_W"/>, so a line passing the camera never flips), the corner's side
+///     (<see cref="LexSign"/>, the same at both ends), the perpendicular screen offset and the in-plane widening of
+///     ground bands. It does not mirror the shader's width rules (the 1080-line pixel scale, the 1 px minimum and
+///     0.5 px fringe, world widths through the focal length, the Min/MaxPixels clamp): those are checked live. Change
+///     both together.</summary>
 internal static class LineExpansion {
     public const float NEAR_W = 1e-3f;
 
