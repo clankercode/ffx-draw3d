@@ -20,3 +20,11 @@ internal static class SceneTargets {
     private static nint View(IGameMemory mem, nint target, int field) =>
         target == 0 || mem.Byte(target + GameAddresses.TARGET_KIND) != 0 ? 0 : mem.Pointer(target + field);
 }
+
+/// <summary>Whether a packet waits for an AfterPost callback (review r1 S2: decided when it is queued).</summary>
+internal static class AfterPostPlan {
+    /// <summary>Only when the hook is live, the packet has AfterPost items, and the frame will reach renderBright: in
+    ///     menu-capture state 2 the post chain is skipped, so no callback would come and the frame's Overlay would be lost
+    ///     (review late N1); the World or late pass draws the AfterPost items instead.</summary>
+    public static bool Decide(bool hooked, bool hasItems, uint menuCaptureState) => hooked && hasItems && menuCaptureState != 2;
+}

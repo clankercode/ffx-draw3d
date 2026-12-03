@@ -323,4 +323,13 @@ public unsafe class GameGlueTests {
         Assert.Equal(0x005B5880, GameAddresses.QUEUE_CALLBACK + BASE);
         Assert.Equal(0x00C34154, GameAddresses.G_OUTPUT_ASPECT + BASE);
     }
+
+    [Theory]
+    [InlineData(true, true, 0u, true)]
+    [InlineData(true, true, 1u, true)]
+    [InlineData(true, true, 2u, false)]   // menu capture: renderBright is skipped this frame (review late N1)
+    [InlineData(false, true, 0u, false)]
+    [InlineData(true, false, 0u, false)]
+    public void afterpost_is_planned_only_when_renderbright_will_run(bool hooked, bool hasItems, uint capture, bool expected) =>
+        Assert.Equal(expected, Xertrov.Draw3D.Game.AfterPostPlan.Decide(hooked, hasItems, capture));
 }

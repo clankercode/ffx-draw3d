@@ -56,7 +56,8 @@ public sealed unsafe partial class Draw3DModule {
     ///     thread does later in the frame; review r1 S2). Its renderBright queues that callback, with the scene views
     ///     or, on a miss, without them (the callback then hands the packet to the Overlay layer and draws nothing).</summary>
     private void afterpost_plan(FramePacket p) {
-        p.AfterPostQueued = _backend.AfterPostHooked && HasAfterPost(p);
+        uint capture = *(uint*)(Base.Address + GameAddresses.G_MENU_CAPTURE_STATE);
+        p.AfterPostQueued = AfterPostPlan.Decide(_backend.AfterPostHooked, HasAfterPost(p), capture);
     }
 
     /// <summary>The world delegation queued <paramref name="p"/>: remember it for this frame's renderBright when it waits

@@ -23,6 +23,14 @@ internal static class GameAddresses {
     ///     the join after the <c>postTransparent</c> water pass (run or skipped), before glow (V; ff33 research
     ///     2026-12-03-draw3d-late-draw.md). draw3d's World late hook.</summary>
     public const nint IS_GLOW_AFTER_VFX = 0x25EFA0;
+    /// <summary><c>g_MenuCaptureState</c> 0x01340844 (u32): 2 while the game captures the scene for a menu background;
+    ///     <c>PhyreScene_render</c> then skips the post chain, renderBright included (JZ at 0x00669f67), but not the world
+    ///     delegation or the late join. Written only at 0x00668e04 and 0x0066ae6f (both = 2), never between the 0x4000
+    ///     delegation and that test (review late N1; xrefs).</summary>
+    public const nint G_MENU_CAPTURE_STATE = 0xF40844;
+    /// <summary>The renderer's flags word (+4): bit 0 = in a scene (<c>beginScene</c> 0x005b5e30 sets it before it
+    ///     allocates its command and returns 0xd with it still set when the ring is full; <c>endScene</c> clears it).</summary>
+    public const int RENDERER_FLAGS = 0x4;
     /// <summary>0x00ccb9d8 <c>g_PhyreScene</c>: +0xd0 renderer, +0xdc main camera (V).</summary>
     public const nint G_PHYRE_SCENE = 0x8CB9D8;
     public const int SCENE_RENDERER = 0xD0, SCENE_CAMERA = 0xDC;

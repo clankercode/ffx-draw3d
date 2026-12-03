@@ -50,3 +50,4 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 | Core r1 | everything before textures | 14 findings; fixed: 1, 2, 5-8, 9a-e, 10, 11, 12, 13b; with the texture merge: 3 (retained textures and meshes), 4 (meshes in anchor scopes) |
 | Textures r1 | lane `tex` 312f266 | merge after fixes: 5 should-fix (anchored retained meshes, textured points, decode memory, retained icon aspect, loader guard) and the late-callback lease case (S6, covered by the serial-token pool) |
 | Textures r2 | lane `tex` 14bd371 | merge: all fixed and pinned (3 mutation checks), 228 tests, jitcheck ok; the nits done on main in 8da6115 |
+| Late r1 | World late pass (9a728b8), AfterPost fix round (9cb9653) | Merge; 0 blockers, 0 should-fix; nits fixed: N1 (no AfterPost planned in menu-capture state 2, so that frame keeps its Overlay), N2 (a beginScene that fails on a full ring no longer leaves the renderer "in a scene"), N3 (`LateQueued` reset pinned). |

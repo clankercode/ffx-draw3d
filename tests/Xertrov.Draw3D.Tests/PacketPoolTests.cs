@@ -197,8 +197,10 @@ public class PacketPoolTests {
         var pool = new PacketPool();
         FramePacket a = pool.Rent();
         a.AfterPostQueued = true;
+        a.LateQueued = true;
         a.Reset();
         Assert.False(a.AfterPostQueued);
+        Assert.False(a.LateQueued);   // review late N3
     }
 
     [Fact]

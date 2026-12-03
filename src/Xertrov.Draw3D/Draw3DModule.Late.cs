@@ -82,10 +82,18 @@ public sealed unsafe partial class Draw3DModule {
         var begin_scene = (delegate* unmanaged[Thiscall]<nint, int, int>)(b + GameAddresses.BEGIN_SCENE);
         var end_scene = (delegate* unmanaged[Thiscall]<nint, int, int>)(b + GameAddresses.END_SCENE);
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(b + GameAddresses.QUEUE_CALLBACK);
-        bool begun = begin_scene(renderer, 0) == 0;   // binds the scene colour and depth selected for postTransparent
+        int rc = begin_scene(renderer, 0);           // binds the scene colour and depth selected for postTransparent
+        if (rc != 0) {
+            // 0x16: already in a scene (a game pass failed before us), leave it alone. 0xd: the ring is full, and
+            // beginScene set the in-scene bit before it failed to record; clear that bit as endScene would (without
+            // recording an unpaired resolve), so the game's next beginScene is not refused (review late N2).
+            if (rc != 0x16) { *(uint*)(renderer + GameAddresses.RENDERER_FLAGS) &= ~1u; }
+            _late_missed++;
+            return;
+        }
         if (queue_callback(renderer, LateFn, PacketPool.Token(p.Serial)) != 0) { _late_missed++; }   // the ring is full
         else { _late_queued++; }
-        if (begun) { end_scene(renderer, 1); }        // resolves the scene with draw3d's pixels in it
+        end_scene(renderer, 1);                       // resolves the scene with draw3d's pixels in it
     }
 
     // ---- render thread: the late callback ----
