@@ -78,17 +78,23 @@ internal static class Shapes {
     ///     counter-clockwise seen from the normal's tip.</summary>
     public static void Arc(ILineSink sink, Vector3 c, float r, Vector3 normal, Vector3 start, float sweep, int segments) {
         if (!Finite(c) || !Positive(r) || !float.IsFinite(sweep) || segments < 1) { return; }
-        Vector3 n = SafeNormal(normal, GameSpace.Up);
-        Basis(n, out Vector3 u0, out _);
-        Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
-        Vector3 v = Vector3.Cross(n, u);
+        SectorBasis(normal, start, out _, out Vector3 u, out Vector3 v);
         Vector3 prev = c + u * r;
         ReadOnlySpan<Vector2> ring = sweep == MathF.Tau ? Ring(segments) : default;
         for (int i = 1; i <= segments; i++) {
-            Vector2 cs = CosSin(ring, sweep, i, segments);
-            Vector3 p = c + (u * cs.X + v * cs.Y) * r;
+            Vector3 p = RimPoint(c, r, u, v, CosSin(ring, sweep, i, segments));
             sink.Segment(prev, p);
             prev = p;
+        }
+    }
+
+    internal static void ArcPoints(Span<Vector3> points, Vector3 c, float r, Vector3 normal, Vector3 start, float sweep) {
+        int segments = points.Length - 1;
+        SectorBasis(normal, start, out _, out Vector3 u, out Vector3 v);
+        points[0] = c + u * r;
+        ReadOnlySpan<Vector2> ring = sweep == MathF.Tau ? Ring(segments) : default;
+        for (int i = 1; i <= segments; i++) {
+            points[i] = RimPoint(c, r, u, v, CosSin(ring, sweep, i, segments));
         }
     }
 
@@ -109,6 +115,8 @@ internal static class Shapes {
     /// <summary>Corner pairs of the 12 box edges (indices into <see cref="BoxCorners"/>).</summary>
     public static ReadOnlySpan<byte> BoxEdges => [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
 
+    // WireBox and WireSphere are the reference the tests check the geometry against: the Recorder emits the same
+    // segments batched (Recorder.WireBox, Recorder.WireSphere through ShapeLines), so keep the two in step.
     public static void WireBox(ILineSink sink, Matrix4x4 t, Vector3 half) {
         if (!Finite(half) || half.X < 0 || half.Y < 0 || half.Z < 0) { return; }
         Span<Vector3> k = stackalloc Vector3[8];
@@ -273,30 +281,38 @@ internal static class Shapes {
         sink.Vertex(pd, d, ud);
     }
 
-    /// <summary>A flat disc (both faces drawn when culling is off; the front faces along <paramref name="normal"/>).</summary>
-    public static void Disc(ITriSink sink, Vector3 c, float r, Vector3 normal) =>
-        Sector(sink, c, r, normal, Vector3.Zero, MathF.Tau);
+    internal static Vector3 RimPoint(Vector3 c, float r, Vector3 u, Vector3 v, Vector2 cs) =>
+        c + (u * cs.X + v * cs.Y) * r;
+
+    // Keep the original float arithmetic: for some radii a full turn counts one extra triangle.
+    internal static int SectorSegments(float radius, float sweep) =>
+        Math.Max(3, (int)MathF.Ceiling(Segments(radius) * MathF.Abs(sweep) / MathF.Tau));
+
+    internal static Vector2 DiscUv(Vector2 cs) => new(0.5f + 0.5f * cs.X, 0.5f + 0.5f * cs.Y);
 
     /// <summary>A pie slice from <paramref name="start"/> sweeping <paramref name="sweep"/> around
     ///     <paramref name="normal"/>.</summary>
     public static void Sector(ITriSink sink, Vector3 c, float r, Vector3 normal, Vector3 start, float sweep) {
         if (!Finite(c) || !Positive(r) || !float.IsFinite(sweep) || sweep == 0) { return; }
-        Vector3 n = SafeNormal(normal, GameSpace.Up);
-        Basis(n, out Vector3 u0, out _);
-        Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
-        Vector3 v = Vector3.Cross(n, u);
-        int segs = Math.Max(3, (int)MathF.Ceiling(Segments(r) * MathF.Abs(sweep) / MathF.Tau));
+        SectorBasis(normal, start, out Vector3 n, out Vector3 u, out Vector3 v);
+        int segs = SectorSegments(r, sweep);
         ReadOnlySpan<Vector2> ring = sweep == MathF.Tau ? Ring(segs) : default;
         Vector2 cs1 = CosSin(ring, sweep, 0, segs);
         for (int i = 0; i < segs; i++) {
             Vector2 cs0 = cs1;
             cs1 = CosSin(ring, sweep, i + 1, segs);
-            Vector3 p0 = c + (u * cs0.X + v * cs0.Y) * r, p1 = c + (u * cs1.X + v * cs1.Y) * r;
+            Vector3 p0 = RimPoint(c, r, u, v, cs0), p1 = RimPoint(c, r, u, v, cs1);
             // front along n: (p0-c)x(p1-c) is along n for a positive sweep
-            if (sweep > 0) { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p0, n, Uv(cs0)); sink.Vertex(p1, n, Uv(cs1)); }
-            else { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p1, n, Uv(cs1)); sink.Vertex(p0, n, Uv(cs0)); }
+            if (sweep > 0) { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p0, n, DiscUv(cs0)); sink.Vertex(p1, n, DiscUv(cs1)); }
+            else { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p1, n, DiscUv(cs1)); sink.Vertex(p0, n, DiscUv(cs0)); }
         }
-        static Vector2 Uv(Vector2 cs) => new(0.5f + 0.5f * cs.X, 0.5f + 0.5f * cs.Y);
+    }
+
+    internal static void SectorBasis(Vector3 normal, Vector3 start, out Vector3 n, out Vector3 u, out Vector3 v) {
+        n = SafeNormal(normal, GameSpace.Up);
+        Basis(n, out Vector3 u0, out _);
+        u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
+        v = Vector3.Cross(n, u);
     }
 
     /// <summary>A closed cylinder along <paramref name="axis"/>.</summary>

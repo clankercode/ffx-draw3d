@@ -12,6 +12,16 @@ internal static class StressScene {
     public const int LINES = 10_000, SHAPES = 1_000, PHASE_MS = 5_000;
 
     [ThreadStatic] private static LineVertex[]? t_lines;
+    private static readonly Vector2[] _directions = Directions();
+
+    private static Vector2[] Directions() {
+        var directions = new Vector2[LINES];
+        for (int i = 0; i < directions.Length; i++) {
+            float a = i * 0.37f;
+            directions[i] = new Vector2(MathF.Cos(a), MathF.Sin(a)) * 1.5f;
+        }
+        return directions;
+    }
 
     /// <summary>Whether the lines are drawn with one bulk call at <paramref name="timeMs"/>.</summary>
     public static bool Bulk(long timeMs) => (timeMs / PHASE_MS) % 2 == 1;
@@ -21,12 +31,14 @@ internal static class StressScene {
         f.PushAnchor(Anchor.Player());
         var line = DrawStyle.Of(Color4.Cyan.WithAlpha(0.6f), 1);
         float t = f.TimeMs * 0.001f;
+        // Rotate the field by one shared angle instead of benchmarking 20 000 trig calls per frame.
+        (float sin, float cos) = MathF.SinCos(t);
         LineVertex[] buf = bulk ? (t_lines ??= new LineVertex[LINES * 2]) : [];
         for (int i = 0; i < LINES; i++) {
             float x = (i % 100) * 2f - 100f, z = (i / 100) * 2f - 100f;
-            float a = t + i * 0.37f;
+            Vector2 d = _directions[i];
             var from = new Vector3(x, -1, z);
-            var to = new Vector3(x + MathF.Cos(a) * 1.5f, -1, z + MathF.Sin(a) * 1.5f);
+            var to = new Vector3(x + (cos * d.X - sin * d.Y), -1, z + (sin * d.X + cos * d.Y));
             if (bulk) {
                 buf[2 * i] = new LineVertex { Position = from };
                 buf[2 * i + 1] = new LineVertex { Position = to };
