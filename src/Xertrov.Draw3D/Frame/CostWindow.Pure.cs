@@ -6,7 +6,9 @@ namespace Xertrov.Draw3D.Frame;
 ///     Main thread only; no allocation per frame.</summary>
 internal sealed class CostWindow {
     public const int BUILD = 0, STRESS_LINES = 1, STRESS_BULK = 2;
-    private static readonly string[] NAMES = ["build us mean/max", "stress Line", "stress Lines(span)"];
+    // every source's build that frame (under dev.stress: the stress scene plus anything else drawing), µs
+    private static readonly string[] NAMES =
+        ["build us mean/max", "stress Line phase: build us mean/max", "stress Lines(span) phase: build us mean/max"];
 
     private readonly double[] _sum = new double[3], _max = new double[3];
     private readonly int[] _n = new int[3];
@@ -20,7 +22,8 @@ internal sealed class CostWindow {
         if (us > _max[kind]) { _max[kind] = us; }
     }
 
-    /// <summary>", build us mean/max 200/300 (2), …" for the kinds seen since the last call (empty when none), then
+    /// <summary>", build us mean/max 200/300 (2), …" (the whole frame's build, every source) for the kinds seen since
+    ///     the last call (empty when none), then
     ///     starts a new window.</summary>
     public string Summary() {
         string s = "";

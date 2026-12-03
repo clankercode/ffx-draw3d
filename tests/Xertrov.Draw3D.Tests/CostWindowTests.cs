@@ -14,8 +14,11 @@ public class CostWindowTests {
         w.Add(CostWindow.STRESS_LINES, 900);
         w.Add(CostWindow.STRESS_BULK, 500);
         w.Add(CostWindow.STRESS_BULK, 700);
-        Assert.Equal(", build us mean/max 200/300 (2), stress Line 900/900 (1), stress Lines(span) 600/700 (2)", w.Summary());
+        Assert.Equal(", build us mean/max 200/300 (2), stress Line phase: build us mean/max 900/900 (1), "
+                     + "stress Lines(span) phase: build us mean/max 600/700 (2)", w.Summary());
         Assert.Equal("", w.Summary());
+        w.Add(CostWindow.BUILD, 50);   // sum and max start again too, not only the count
+        Assert.Equal(", build us mean/max 50/50 (1)", w.Summary());
     }
 
     [Fact]

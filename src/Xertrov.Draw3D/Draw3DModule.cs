@@ -239,7 +239,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         long tb = System.Diagnostics.Stopwatch.GetTimestamp();
         _builder.Build(p, cam, info);
         _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
-        _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us);
+        // only while a stats line is written (log_stats' condition): the first line after F7 covers its window, not the session
+        if (_demo != null || _hud_on) {
+            _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us);
+        }
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
