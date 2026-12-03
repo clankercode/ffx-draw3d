@@ -32,7 +32,7 @@ change.
   bright) and under its UI and screen fade, depth-tested against the scene, through a chaining hook on
   `PostProcessManager_renderBright`. Without the hook, or after 120 frames in a row without its callback, they draw
   with the World layer and the log says why. AfterPost never writes depth (`TestWrite` acts as `Test`). With MSAA
-  on in the game's settings they draw with the World layer too (the scene is resolved before the AfterPost point;
+  on in the game's settings (checked live at 2x) they draw with the World layer too (the scene is resolved before the AfterPost point;
   the log says so once). A missed AfterPost frame no longer drops that frame's Overlay items. The debug readout and
   the stats line show the AfterPost counts, its render-thread cost, and why it is off when it is.
 - The game's refractive water (drawn after the world, e.g. the sea at Luca) no longer paints over draw3d's lines,

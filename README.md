@@ -110,11 +110,13 @@ your.mod.using.draw3d
   after the world; draw3d draws its depth-writing shapes before that water, so water in front still covers them,
   and everything that writes no depth (lines, rings, beams, x-ray) after it, so the water never paints over them.
   A line that is really under the water's surface is the price.
+- **With multisampling (MSAA) on, labels draw with the world.** Text and tags then go through the game's own
+  post-processing (anti-aliasing, bloom) instead of being drawn after it, so they can look a little softer. Tested
+  at 2x; the log says once that it happened.
 
 ### Not tested yet
 
 - Native Windows.
-- Multisampling (MSAA) set above off in the game's settings.
 
 ## Reporting a bug
 
