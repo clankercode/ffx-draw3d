@@ -155,7 +155,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         double now = _clock.Elapsed.TotalSeconds;
         float dt = _last_frame_s > 0 ? (float)(now - _last_frame_s) : 0f;
         _last_frame_s = now;
-        var info = new FrameInfo(_ticks > 0, _ticks, dt);
+        var info = new FrameInfo(_ticks > 0, _ticks, dt, (long)(now * 1000.0));
         _ticks = 0;
         FramePacket p = _pool.Rent();
         p.Camera = cam.Snapshot;

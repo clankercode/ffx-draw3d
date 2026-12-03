@@ -10,7 +10,7 @@ public class RecorderTests {
     private static (Recorder r, FramePacket p) New(int maxVertices = 262_144) {
         var p = new FramePacket();
         var r = new Recorder();
-        r.Begin(p, Recorder.NullCamera.Instance, new FrameInfo(true, 1, 1 / 60f), new RecorderLimits(maxVertices), null, 0);
+        r.Begin(p, Recorder.NullCamera.Instance, new FrameInfo(true, 1, 1 / 60f, 0), new RecorderLimits(maxVertices), null, 0);
         return (r, p);
     }
 
@@ -490,9 +490,63 @@ public class RecorderTests {
     }
 
     [Fact]
+    public void dash_style_records_offset_and_gap() {
+        (Recorder r, FramePacket p) = New();
+        r.Path([Vector3.Zero, new Vector3(3, 0, 0)], new DashStyle { On = 1, Off = 0.5f, Offset = 0.25f }, default);
+        Assert.Equal(new Vector2(-0.25f, 1), p.Lines[0].Dash);    // distance minus the offset (marching: grow Offset)
+        Assert.Equal(new Vector2(2.75f, 1), p.Lines[2].Dash);
+        Assert.Equal(0.5f, BitConverter.UInt32BitsToSingle(p.Items[0].Param));   // the gap
+        r.Path([Vector3.Zero, new Vector3(3, 0, 0)], new DashStyle { On = 1 }, default);   // no gap given: gap = on
+        Assert.Equal(1f, BitConverter.UInt32BitsToSingle(p.Items[1].Param));
+        r.Path([Vector3.Zero, new Vector3(3, 0, 0)], new DashStyle(), default);           // on 0: solid
+        Assert.Equal(0f, p.Lines[8].Dash.Y);
+        r.Path([Vector3.Zero, new Vector3(3, 0, 0)], new DashStyle { On = 1, Off = float.NaN, Offset = float.PositiveInfinity }, default);
+        Assert.Equal(new Vector2(0, 1), p.Lines[12].Dash);          // non-finite offset and gap: 0 and on
+        Assert.Equal(1f, BitConverter.UInt32BitsToSingle(p.Items[3].Param));
+    }
+
+    [Fact]
+    public void path_with_a_dash_length_keeps_equal_gaps() {
+        (Recorder r, FramePacket p) = New();
+        r.Path([Vector3.Zero, new Vector3(3, 0, 0)], 0.5f);
+        Assert.Equal(0.5f, BitConverter.UInt32BitsToSingle(p.Items[0].Param));
+    }
+
+    [Fact]
+    public void xray_alpha_sets_the_hidden_pass_tint() {
+        (Recorder r, FramePacket p) = New();
+        r.Line(A, B, new DrawStyle { Depth = DepthMode.XRay, XRayAlpha = 0.6f });
+        Assert.Equal(0.6f, p.Items[0].Tint.A);
+        r.Line(A, B, new DrawStyle { Depth = DepthMode.XRay, XRayAlpha = 7 });
+        Assert.Equal(1f, p.Items[2].Tint.A);                       // clamped to 0..1
+        r.Line(A, B, new DrawStyle { Depth = DepthMode.XRay, XRayAlpha = float.NaN });
+        Assert.Equal(Recorder.XRAY_DIM, p.Items[4].Tint.A);         // not finite: the default
+        r.Marker(A, new MarkerStyle { Depth = DepthMode.XRay, XRayAlpha = 0.5f });
+        Assert.All(p.Items[6..p.ItemCount].Where(i => i.Key.Pass == DepthPass.Hidden), i => Assert.Equal(0.5f, i.Tint.A));
+    }
+
+    [Fact]
+    public void soft_points_carry_their_softness() {
+        (Recorder r, FramePacket p) = New();
+        r.Point(A, new DrawStyle { Thickness = 8, Softness = 0.5f });
+        Assert.Equal(0.5f, BitConverter.UInt32BitsToSingle(p.Items[0].Param));
+        r.Point(B, new DrawStyle { Thickness = 8 });
+        Assert.Equal(0f, BitConverter.UInt32BitsToSingle(p.Items[1].Param));
+        r.Point(B, new DrawStyle { Thickness = 8, Softness = 3 });
+        Assert.Equal(1f, BitConverter.UInt32BitsToSingle(p.Items[2].Param));
+    }
+
+    [Fact]
+    public void frame_time_ms_is_exposed() {
+        var r = new Recorder();
+        r.Begin(new FramePacket(), Recorder.NullCamera.Instance, new FrameInfo(true, 1, 0.016f, 123456), RecorderLimits.Default, null, 0);
+        Assert.Equal(123456, r.TimeMs);
+    }
+
+    [Fact]
     public void frame_info_is_exposed() {
         var r = new Recorder();
-        r.Begin(new FramePacket(), Recorder.NullCamera.Instance, new FrameInfo(false, 0, 0.008f), RecorderLimits.Default, null, 0);
+        r.Begin(new FramePacket(), Recorder.NullCamera.Instance, new FrameInfo(false, 0, 0.008f, 0), RecorderLimits.Default, null, 0);
         Assert.False(r.IsTick);
         Assert.Equal(0, r.TicksSinceLastBuild);
         Assert.Equal(0.008f, r.FrameSeconds);

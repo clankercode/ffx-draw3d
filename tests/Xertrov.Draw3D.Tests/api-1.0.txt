@@ -55,6 +55,11 @@ T CullMode enum : System.IComparable, System.IConvertible, System.IFormattable, 
 M CullMode None = 0
 M CullMode Back = 1
 M CullMode Front = 2
+T DashStyle struct : System.IEquatable<DashStyle>
+M DashStyle float Off { get; init; }
+M DashStyle float Offset { get; init; }
+M DashStyle float On { get; init; }
+M DashStyle bool Equals(DashStyle)
 T DepthMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 M DepthMode Test = 0
 M DepthMode TestWrite = 1
@@ -79,8 +84,10 @@ M DrawStyle float? DepthBias { get; init; }
 M DrawStyle Layer? Layer { get; init; }
 M DrawStyle Lighting Lighting { get; init; }
 M DrawStyle SizeMode Size { get; init; }
+M DrawStyle float Softness { get; init; }
 M DrawStyle IDraw3DTexture? Texture { get; init; }
 M DrawStyle float Thickness { get; init; }
+M DrawStyle float? XRayAlpha { get; init; }
 M DrawStyle bool Equals(DrawStyle)
 M DrawStyle static DrawStyle Of(Color4)
 M DrawStyle static DrawStyle Of(Color4, float)
@@ -108,8 +115,8 @@ M IDraw3DCamera bool ScreenToWorldRay(System.Numerics.Vector2, out Ray3)
 M IDraw3DCamera bool WorldToScreen(System.Numerics.Vector3, out System.Numerics.Vector2, out float)
 T IDraw3DContext interface : System.IDisposable
 M IDraw3DContext string Owner { get;  }
-M IDraw3DContext System.IDisposable AddFrameSource(System.Action<IDraw3DFrame>)
-M IDraw3DContext System.IDisposable AddFrameSource(System.Action<IDraw3DFrame>, int)
+M IDraw3DContext IDraw3DSourceHandle AddFrameSource(System.Action<IDraw3DFrame>)
+M IDraw3DContext IDraw3DSourceHandle AddFrameSource(System.Action<IDraw3DFrame>, int)
 M IDraw3DContext IDraw3DMesh CreateMesh(MeshData)
 M IDraw3DContext IDraw3DScene CreateScene()
 M IDraw3DContext IDraw3DTexture CreateTexture(TextureData)
@@ -121,6 +128,7 @@ M IDraw3DFrame float FrameSeconds { get;  }
 M IDraw3DFrame bool IsTick { get;  }
 M IDraw3DFrame DrawStyle Style { get;  }
 M IDraw3DFrame int TicksSinceLastBuild { get;  }
+M IDraw3DFrame long TimeMs { get;  }
 M IDraw3DFrame System.Numerics.Matrix4x4 Transform { get;  }
 M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float)
 M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
@@ -154,6 +162,7 @@ M IDraw3DFrame void Marker(Anchor, MarkerStyle)
 M IDraw3DFrame void Marker(System.Numerics.Vector3)
 M IDraw3DFrame void Marker(System.Numerics.Vector3, MarkerStyle)
 M IDraw3DFrame void Mesh(IDraw3DMesh, System.Numerics.Matrix4x4, DrawStyle)
+M IDraw3DFrame void Path(System.ReadOnlySpan<System.Numerics.Vector3>, DashStyle, DrawStyle)
 M IDraw3DFrame void Path(System.ReadOnlySpan<System.Numerics.Vector3>, float)
 M IDraw3DFrame void Path(System.ReadOnlySpan<System.Numerics.Vector3>, float, DrawStyle)
 M IDraw3DFrame void Point(Anchor, DrawStyle)
@@ -210,6 +219,9 @@ T IDraw3DScene interface : System.IDisposable
 M IDraw3DScene int Order { get; set; }
 M IDraw3DScene bool Visible { get; set; }
 M IDraw3DScene IDraw3DObject Add(System.Action<IDraw3DFrame>)
+T IDraw3DSourceHandle interface : System.IDisposable
+M IDraw3DSourceHandle bool Disabled { get;  }
+M IDraw3DSourceHandle string? DisabledReason { get;  }
 T IDraw3DTexture interface : System.IDisposable
 M IDraw3DTexture string? Error { get;  }
 M IDraw3DTexture int Height { get;  }
@@ -240,6 +252,7 @@ M MarkerStyle string? Label { get; init; }
 M MarkerStyle bool NoPulse { get; init; }
 M MarkerStyle float Radius { get; init; }
 M MarkerStyle bool RingOnly { get; init; }
+M MarkerStyle float? XRayAlpha { get; init; }
 M MarkerStyle bool Equals(MarkerStyle)
 T MeshData class
 M MeshData System.ReadOnlyMemory<Color4> Colors { get; init; }
@@ -290,6 +303,7 @@ M TextStyle DepthMode Depth { get; init; }
 M TextStyle System.Numerics.Vector2 OffsetPx { get; init; }
 M TextStyle Color4? Outline { get; init; }
 M TextStyle float SizePx { get; init; }
+M TextStyle float? XRayAlpha { get; init; }
 M TextStyle bool Equals(TextStyle)
 T TextureData struct : System.IEquatable<TextureData>
 M TextureData int Height { get; init; }

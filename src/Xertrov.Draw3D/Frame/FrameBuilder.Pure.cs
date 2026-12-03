@@ -64,7 +64,7 @@ internal sealed class FrameBuilder {
                         s.Draw(_recorder);
                     } catch (Exception ex) {
                         target.Rollback(mark);
-                        s.Disabled = true;
+                        s.Fail($"{ex.GetType().Name}: {ex.Message}");
                         Log?.Invoke($"frame source of '{s.Context.Owner}' threw and is disabled: {ex.GetType().Name}: {ex.Message}");
                     }
                     break;
@@ -115,12 +115,17 @@ internal sealed class FrameBuilder {
         public virtual bool Active => !Disabled && !Removed;
     }
 
-    internal sealed class SourceEntry : Entry, IDisposable {
+    internal sealed class SourceEntry : Entry, IDraw3DSourceHandle {
         public required Action<IDraw3DFrame> Draw { get; init; }
         public required int SourceOrder { get; init; }
         public override int Order => SourceOrder;
+        private volatile string? _reason;
+        bool IDraw3DSourceHandle.Disabled => Disabled || Removed;
+        public string? DisabledReason => _reason;
+        public void Fail(string reason) { _reason ??= reason; Disabled = true; }
         public void Dispose() {
             if (Removed) { return; }
+            _reason ??= "removed";
             Removed = true;
             Context.Builder.RemoveEntry(this);
         }
@@ -141,9 +146,9 @@ internal sealed class FrameBuilder {
         public string Owner => owner;
         public string ModFolder => modFolder;
 
-        public IDisposable AddFrameSource(Action<IDraw3DFrame> draw) => AddFrameSource(draw, 0);
+        public IDraw3DSourceHandle AddFrameSource(Action<IDraw3DFrame> draw) => AddFrameSource(draw, 0);
 
-        public IDisposable AddFrameSource(Action<IDraw3DFrame> draw, int order) {
+        public IDraw3DSourceHandle AddFrameSource(Action<IDraw3DFrame> draw, int order) {
             ArgumentNullException.ThrowIfNull(draw);
             var e = new SourceEntry { Context = this, Draw = draw, SourceOrder = order };
             Own(e);

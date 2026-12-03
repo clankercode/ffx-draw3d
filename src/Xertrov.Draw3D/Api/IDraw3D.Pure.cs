@@ -37,11 +37,11 @@ public interface IDraw3DContext : IDisposable {
     ///     exception from <paramref name="draw"/> disables that source (logged once) and drops what it recorded in
     ///     that frame.</summary>
     /// <param name="draw">Records the draws; must not keep the frame it is given.</param>
-    IDisposable AddFrameSource(Action<IDraw3DFrame> draw);
+    IDraw3DSourceHandle AddFrameSource(Action<IDraw3DFrame> draw);
     /// <inheritdoc cref="AddFrameSource(Action{IDraw3DFrame})"/>
     /// <param name="draw">Records the draws.</param>
     /// <param name="order">Sources and scenes draw in ascending order (ties: registration order).</param>
-    IDisposable AddFrameSource(Action<IDraw3DFrame> draw, int order);
+    IDraw3DSourceHandle AddFrameSource(Action<IDraw3DFrame> draw, int order);
 
     /// <summary>Creates a scene for retained objects.</summary>
     IDraw3DScene CreateScene();
@@ -55,4 +55,14 @@ public interface IDraw3DContext : IDisposable {
     IDraw3DTexture CreateTexture(TextureData data);
     /// <summary>Creates a mesh (the data is copied).</summary>
     IDraw3DMesh CreateMesh(MeshData data);
+}
+
+/// <summary>A registered frame source (<see cref="IDraw3DContext.AddFrameSource(Action{IDraw3DFrame})"/>). Dispose
+///     it to stop the source. Implemented by draw3d only.</summary>
+public interface IDraw3DSourceHandle : IDisposable {
+    /// <summary>True once the source no longer runs: it threw (draw3d disabled it) or it was disposed.</summary>
+    bool Disabled { get; }
+    /// <summary>Why the source stopped: the exception (type and message) that disabled it, or "removed" after
+    ///     <see cref="IDisposable.Dispose"/>; null while it runs.</summary>
+    string? DisabledReason { get; }
 }

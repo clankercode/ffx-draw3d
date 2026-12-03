@@ -2,4 +2,17 @@
 
 ## Unreleased
 
+API 1.0 is not frozen until the first release; until then `tests/Xertrov.Draw3D.Tests/api-1.0.txt` records every
+change.
+
 - Project scaffold: build layout, module, tests, the x86 JIT check, the upstream-main compile check, CI.
+- Immediate-mode drawing (lines, paths, arrows, wire and solid shapes, ground shapes, markers, beacons, points,
+  billboards, text, labels), retained scenes, per-mod contexts, frame sources with rollback on throw.
+- D3D11 backend at the game's world pass (render delegation 0x4000): depth-tested against the game's own depth
+  buffer, drawn before the post-processing and the UI; x-ray two-pass drawing; SDF text; lit solids.
+- Anchors that follow the player, field actors, battle party and enemies; `PushAnchor`/`PopAnchor` scopes;
+  `Anchor.ActorAt(chr)` for characters held by pointer (spawned actors).
+- `IDraw3DFrame.TimeMs` (one clock for every source); `DrawStyle.XRayAlpha` (also on `MarkerStyle`, `TextStyle`);
+  `DrawStyle.Softness` for points; `Path(points, DashStyle, style)` with gap and offset (marching dashes).
+- `AddFrameSource` returns an `IDraw3DSourceHandle` (`Disabled`, `DisabledReason`) instead of a bare
+  `IDisposable` (source-compatible; recompile against this version).

@@ -11,7 +11,7 @@ internal readonly record struct RecorderLimits(int MaxVertices) {
 }
 
 /// <summary>What a frame source learns about the frame (design 4.2).</summary>
-internal readonly record struct FrameInfo(bool IsTick, int TicksSinceLastBuild, float FrameSeconds);
+internal readonly record struct FrameInfo(bool IsTick, int TicksSinceLastBuild, float FrameSeconds, long TimeMs);
 
 /// <summary>Maps texture and mesh handles to packet-local ids (the frame builder owns the real handles).</summary>
 internal interface IResourceIds {
@@ -76,6 +76,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private ItemFlags _flags;
     private Vector3 _plane;          // world-width flat shapes: the plane normal (game space), else zero
     private Vector3 _shift;          // added to every position of the item (the anchor scope's offset)
+    private float _xrayAlpha = XRAY_DIM;   // the x-ray hidden pass's opacity (DrawStyle.XRayAlpha)
     private int _triPhase;
     private bool _triSkip;
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
@@ -106,6 +107,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public bool IsTick => _info.IsTick;
     public int TicksSinceLastBuild => _info.TicksSinceLastBuild;
     public float FrameSeconds => _info.FrameSeconds;
+    public long TimeMs => _info.TimeMs;
     public DrawStyle Style => _styles.Count > 0 ? _styles.Peek() : default;
     public Matrix4x4 Transform => _transform;
 
@@ -172,6 +174,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _anchored = anchor.HasValue;
         _anchor = Pack.NO_ANCHOR;
         _plane = Vector3.Zero;
+        _xrayAlpha = s.XRayAlpha is float xa && float.IsFinite(xa) ? Math.Clamp(xa, 0f, 1f) : XRAY_DIM;
         // a merged item's sort centre moves, so a label's plate could sort over its text: screen-space items stay apart
         _noMerge = textLike;
         if (anchor is Anchor a) {
@@ -207,7 +210,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         Vector3 c = X(centre);
         if (_key.Depth == DepthMode.XRay) {
             PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
-            Color4 dim = Color4.Rgba(1, 1, 1, XRAY_DIM);
+            Color4 dim = Color4.Rgba(1, 1, 1, _xrayAlpha);
             if (_p.ItemCount >= 2 && Continues(_p.Items[_p.ItemCount - 2], hidden, dim) && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
                 Extend(ref _p.Items[_p.ItemCount - 2], count, c);
                 Extend(ref _p.Items[_p.ItemCount - 1], count, c);
@@ -350,11 +353,26 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     }
 
     public void Path(ReadOnlySpan<Vector3> points, float dash) => Path(points, dash, Style);
-    public void Path(ReadOnlySpan<Vector3> points, float dash, DrawStyle style) {
+    /// <summary>Points' softness for the pixel shader (Param bits).</summary>
+    private static uint Softness(in DrawStyle s) =>
+        BitConverter.SingleToUInt32Bits(float.IsFinite(s.Softness) ? Math.Clamp(s.Softness, 0f, 1f) : 0f);
+
+    public void Path(ReadOnlySpan<Vector3> points, float dash, DrawStyle style) =>
+        PathCore(points, Positive(dash) ? dash : 0f, Positive(dash) ? dash : 0f, 0f, style);
+
+    public void Path(ReadOnlySpan<Vector3> points, DashStyle dashes, DrawStyle style) {
+        float on = Positive(dashes.On) ? dashes.On : 0f;
+        float off = on > 0 ? (Positive(dashes.Off) ? dashes.Off : on) : 0f;
+        PathCore(points, on, off, float.IsFinite(dashes.Offset) ? dashes.Offset : 0f, style);
+    }
+
+    /// <summary>Dashes: the vertex carries (distance along the path − offset, dash length); the gap goes in the item's
+    ///     Param (float bits), so on + off is the period the pixel shader repeats.</summary>
+    private void PathCore(ReadOnlySpan<Vector3> points, float d, float off, float offset, in DrawStyle style) {
         if (points.Length < 2) { return; }
-        float d = Positive(dash) ? dash : 0f;
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        float along = 0;
+        _param = BitConverter.SingleToUInt32Bits(off);
+        float along = -offset;
         for (int i = 0; i + 1 < points.Length; i++) {
             Vector3 a = points[i], b = points[i + 1];
             if (!Ok(a) || !Ok(b)) { _p.Rejected++; continue; }
@@ -409,6 +427,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Points(ReadOnlySpan<PointVertex> points, DrawStyle style) {
         if (points.Length == 0) { return; }
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, null);
+        _param = Softness(style);
         uint styleRgba = _rgba;
         float mode = _width < 0 ? 1f : 0f;
         foreach (PointVertex p in points) {
@@ -428,6 +447,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void PointAt(Vector3 p, Anchor? anchor, in DrawStyle style) {
         if (!Ok(p)) { Reject(); return; }
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, anchor);
+        _param = Softness(style);
         float size = MathF.Abs(_width);
         Quad(p, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, _width < 0 ? 1f : 0f);
         EndItem(p);
@@ -630,26 +650,26 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         Color4 color = m.Color ?? Color4.Yellow;
         float radius = Positive(m.Radius) ? m.Radius : MARKER_RADIUS, height = Positive(m.Height) ? m.Height : MARKER_HEIGHT;
         ItemFlags pulse = m.NoPulse ? ItemFlags.None : ItemFlags.Pulse;
-        RingAt(p, anchor, radius, new DrawStyle { Color = color, Depth = m.Depth }, pulse);
+        RingAt(p, anchor, radius, new DrawStyle { Color = color, Depth = m.Depth, XRayAlpha = m.XRayAlpha }, pulse);
         if (m.RingOnly) { return; }
         Vector3 top = p + UP * height;
-        BeginItem(new DrawStyle { Color = color, Depth = m.Depth, Thickness = 2 }, StreamKind.Lines, ShaderKind.Color, false, false, anchor);
+        BeginItem(new DrawStyle { Color = color, Depth = m.Depth, Thickness = 2, XRayAlpha = m.XRayAlpha }, StreamKind.Lines, ShaderKind.Color, false, false, anchor);
         Seg(X(p), X(top), 0, 0, 0);
         EndItem((p + top) * 0.5f);
         Vector3 icon = top + UP * (DIAMOND_HALF_HEIGHT + 1);
         if (m.Icon != null) {
-            IconAt(icon, anchor, m.Icon, 28, new DrawStyle { Depth = m.Depth });
+            IconAt(icon, anchor, m.Icon, 28, new DrawStyle { Depth = m.Depth, XRayAlpha = m.XRayAlpha });
         } else {
-            DiamondAt(icon, anchor, color, m.Depth, pulse);
+            DiamondAt(icon, anchor, color, m.Depth, m.XRayAlpha, pulse);
         }
         if (!string.IsNullOrEmpty(m.Label)) {
             TextAt(icon + UP * (DIAMOND_HALF_HEIGHT + 1), anchor, m.Label,
-                   new TextStyle { Color = color, Depth = m.Depth, OffsetPx = new Vector2(0, -12) });
+                   new TextStyle { Color = color, Depth = m.Depth, XRayAlpha = m.XRayAlpha, OffsetPx = new Vector2(0, -12) });
         }
     }
 
-    private void DiamondAt(Vector3 c, Anchor? anchor, Color4 color, DepthMode depth, ItemFlags flags) {
-        BeginItem(new DrawStyle { Color = color, Depth = depth, Lighting = Lighting.SimpleLit }, StreamKind.Triangles, ShaderKind.Color,
+    private void DiamondAt(Vector3 c, Anchor? anchor, Color4 color, DepthMode depth, float? xrayAlpha, ItemFlags flags) {
+        BeginItem(new DrawStyle { Color = color, Depth = depth, XRayAlpha = xrayAlpha, Lighting = Lighting.SimpleLit }, StreamKind.Triangles, ShaderKind.Color,
                   false, false, anchor);
         _flags = flags;
         Vector3 top = c + UP * DIAMOND_HALF_HEIGHT, bottom = c - UP * DIAMOND_HALF_HEIGHT;
@@ -750,7 +770,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         int chars = Math.Min(text.Length, TextLayout.MAX_CHARS);
         if (_glyphs.Length < chars) { _glyphs = new PlacedGlyph[Math.Max(chars, _glyphs.Length * 2)]; }
         int n = TextLayout.Layout(f, text, size, t.Align, _glyphs);
-        var style = new DrawStyle { Depth = t.Depth };
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
         if (t.Background is Color4 bg && bg.A > 0) {
             Vector2 block = TextLayout.Measure(f, text, size);
             var pad = new Vector2(size * 0.35f, size * 0.15f);
@@ -784,7 +804,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             float length = lift - plateHalf;
             if (length > 1f) {
                 Color4 lc = (l.Text.Color ?? Color4.White).WithAlpha(0.8f);
-                BeginItem(new DrawStyle { Color = lc, Depth = l.Text.Depth }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
+                BeginItem(new DrawStyle { Color = lc, Depth = l.Text.Depth, XRayAlpha = l.Text.XRayAlpha }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
                 Quad(c, new Vector2(1f, length * 0.5f), Vector2.Zero, Vector2.One, baseOffset + new Vector2(0, -length * 0.5f), 0f);
                 EndItem(c);
             }

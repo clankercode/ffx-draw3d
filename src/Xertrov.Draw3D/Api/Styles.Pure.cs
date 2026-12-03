@@ -31,6 +31,12 @@ public readonly record struct DrawStyle {
     public CullMode Cull { get; init; }
     /// <summary>A texture for quads, billboards and meshes with texture coordinates; null = none.</summary>
     public IDraw3DTexture? Texture { get; init; }
+    /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the parts hidden behind the world, 0 to 1; null = 0.4.
+    ///     The hidden parts are drawn solid (no dashes or stipple), only fainter.</summary>
+    public float? XRayAlpha { get; init; }
+    /// <summary>Points: how far in from the edge the fade starts, 0 (a crisp disc) to 1 (soft all the way to the
+    ///     centre).</summary>
+    public float Softness { get; init; }
     /// <summary>The style everything starts with (equal to <c>default</c>).</summary>
     public static DrawStyle Default => default;
     /// <summary>The default style in <paramref name="color"/>.</summary>
@@ -56,6 +62,8 @@ public readonly record struct TextStyle {
     public Color4? Background { get; init; }
     /// <summary>How the text meets the game's depth buffer. The default hides text behind walls.</summary>
     public DepthMode Depth { get; init; }
+    /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the text where the world hides it; null = 0.4.</summary>
+    public float? XRayAlpha { get; init; }
 }
 
 /// <summary>How <see cref="IDraw3DFrame.Label(Vector3, string, LabelStyle)"/> looks: text on a plate, lifted above
@@ -89,6 +97,20 @@ public readonly record struct MarkerStyle {
     /// <summary>How the marker meets the game's depth buffer. <see cref="DepthMode.XRay"/> keeps it visible, dimmed,
     ///     behind walls.</summary>
     public DepthMode Depth { get; init; }
+    /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the parts the world hides; null = 0.4.</summary>
+    public float? XRayAlpha { get; init; }
+}
+
+/// <summary>Dashes for <see cref="IDraw3DFrame.Path(ReadOnlySpan{Vector3}, DashStyle, DrawStyle)"/>, in world units
+///     along the path. Zero values are defaults.</summary>
+public readonly record struct DashStyle {
+    /// <summary>Length of a dash; 0 or less = a solid line.</summary>
+    public float On { get; init; }
+    /// <summary>Length of a gap; 0 or less = <see cref="On"/>.</summary>
+    public float Off { get; init; }
+    /// <summary>Shifts the dashes forward along the path by this distance; grow it every frame for marching
+    ///     dashes.</summary>
+    public float Offset { get; init; }
 }
 
 /// <summary>One end of a line for <see cref="IDraw3DFrame.Lines(ReadOnlySpan{LineVertex})"/>.</summary>

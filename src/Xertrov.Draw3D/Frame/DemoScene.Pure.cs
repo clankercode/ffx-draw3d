@@ -20,7 +20,7 @@ internal static class DemoScene {
 
         // markers: plain, and x-ray (seen through walls, dimmed where hidden)
         f.Marker(new Vector3(40, 0, 0), new MarkerStyle { Color = Color4.Yellow, Label = "Marker" });
-        f.Marker(new Vector3(-40, 0, 0), new MarkerStyle { Color = Color4.Magenta, Depth = DepthMode.XRay, Label = "X-ray" });
+        f.Marker(new Vector3(-40, 0, 0), new MarkerStyle { Color = Color4.Magenta, Depth = DepthMode.XRay, XRayAlpha = 0.6f, Label = "X-ray" });
 
         // wire and solid shapes
         f.WireBox(new Vector3(50, -20, 40), new Vector3(70, 0, 60), DrawStyle.Of(Color4.Green, 2));
@@ -35,7 +35,14 @@ internal static class DemoScene {
         // a dashed path ahead and an arrow
         Span<Vector3> path = stackalloc Vector3[6];
         for (int i = 0; i < path.Length; i++) { path[i] = new Vector3(MathF.Sin(i * 0.9f) * 20, -1, 25 + i * 20); }
-        f.Path(path, 4, DrawStyle.Of(Color4.White, 3));
+        f.Path(path, new DashStyle { On = 5, Off = 3, Offset = f.TimeMs * 0.01f }, DrawStyle.Of(Color4.White, 3));   // marching
+
+        // soft points in a ring above the player
+        for (int i = 0; i < 8; i++) {
+            float a = i * MathF.Tau / 8 + f.TimeMs * 0.001f;
+            f.Point(new Vector3(MathF.Cos(a) * 12, -24, MathF.Sin(a) * 12),
+                    new DrawStyle { Color = Color4.Cyan, Thickness = 10, Softness = 0.8f, Blend = BlendMode.Additive });
+        }
         f.Arrow(new Vector3(0, -1, 0), new Vector3(0, -1, 22), 6, DrawStyle.Of(Color4.Red, 3));
 
         f.PopAnchor();

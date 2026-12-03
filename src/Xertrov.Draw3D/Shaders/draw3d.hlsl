@@ -27,6 +27,7 @@ cbuffer Item : register(b2) {
     float4 Outline;            // text outline colour
     float  Pulse;              // 1 = pulse the alpha
     float3 Plane;              // world-width lines of a flat shape: the plane's unit normal (else 0)
+    float4 Extra;              // x: lines: the dash gap (world units); points: softness 0..1
 };
 
 Texture2D Tex : register(t0);
@@ -148,7 +149,9 @@ float4 ps_line(LineOut i) : SV_Target0 {
     float4 c = i.rgba;
     float fw = max(fwidth(i.edge.x), 1e-6);      // the edge coordinate's change per pixel (pixels or world units)
     if (i.dash.y > 0) {
-        if (frac(i.dash.x / (2.0 * i.dash.y)) > 0.5) { discard; }
+        float gap = Extra.x > 0 ? Extra.x : i.dash.y;
+        float period = i.dash.y + gap;
+        if (i.dash.x - floor(i.dash.x / period) * period > i.dash.y) { discard; }
     }
     c.a *= saturate((i.edge.y - abs(i.edge.x)) / fw);   // 1 inside, a 1 px ramp at the fringe
     return c;
@@ -201,7 +204,8 @@ float4 ps_point(QuadOut i) : SV_Target0 {
     float2 d = i.uv * 2.0 - 1.0;
     float r = length(d);
     float aa = fwidth(r);
-    float a = 1.0 - smoothstep(1.0 - aa, 1.0, r);
+    float inner = min(1.0 - aa, 1.0 - saturate(Extra.x));   // softness: the fade starts further in
+    float a = 1.0 - smoothstep(inner, 1.0, r);
     if (a <= 0) { discard; }
     return float4(i.rgba.rgb, i.rgba.a * a);
 }

@@ -177,6 +177,7 @@ internal sealed unsafe class Backend : IDisposable {
             Outline = Unpack(item.Param),
             Pulse = (item.Flags & ItemFlags.Pulse) != 0 ? 1f : 0f,
             Plane = item.Plane,
+            Extra = new Vector4(k.Shader == ShaderKind.Text ? 0f : BitConverter.UInt32BitsToSingle(item.Param), 0, 0, 0),
         };
         _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
         _ctx.PSSetShader(pp.Pixel(k.Stream, k.Shader), null, 0);

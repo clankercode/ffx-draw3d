@@ -55,7 +55,7 @@ public class ApiSnapshotTests {
     [Fact]
     public void snapshot_records_source_compatibility_metadata() {
         string[] lines = Lines();
-        Assert.Contains("M IDraw3DContext System.IDisposable AddFrameSource(System.Action<IDraw3DFrame>)", lines);
+        Assert.Contains("M IDraw3DContext IDraw3DSourceHandle AddFrameSource(System.Action<IDraw3DFrame>)", lines);
         Assert.Contains("M DrawStyle Color4? Color { get; init; }", lines);
         Assert.Contains("M MeshData required System.ReadOnlyMemory<System.Numerics.Vector3> Positions { get; init; }", lines);
     }

@@ -41,8 +41,10 @@ internal struct ItemConstants {
     public float Pulse;
     /// <summary>World-width lines of a flat shape: the plane's unit normal (DrawItem.Plane), else zero.</summary>
     public Vector3 Plane;
+    /// <summary>x: lines: the dash gap; points: softness (DrawItem.Param as a float).</summary>
+    public Vector4 Extra;
 
-    public const int SIZE = 112;
+    public const int SIZE = 128;
 }
 
 /// <summary>cbuffer Anchors (b1): 256 float4.</summary>

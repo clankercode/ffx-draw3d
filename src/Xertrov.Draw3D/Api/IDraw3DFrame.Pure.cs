@@ -19,6 +19,9 @@ public interface IDraw3DFrame {
     /// <summary>Seconds since the previous rendered frame (0 for the first frame and retained builds), for
     ///     consumers that move things smoothly themselves.</summary>
     float FrameSeconds { get; }
+    /// <summary>Milliseconds on draw3d's frame clock when this frame was built (monotonic, from draw3d's start): one
+    ///     clock for every source, for animations that must agree.</summary>
+    long TimeMs { get; }
     /// <summary>The current style (the top of the style stack).</summary>
     DrawStyle Style { get; }
     /// <summary>The current transform (the top of the transform stack): applied to every position recorded after
@@ -59,6 +62,9 @@ public interface IDraw3DFrame {
     void Path(ReadOnlySpan<Vector3> points, float dash);
     /// <inheritdoc cref="Path(ReadOnlySpan{Vector3}, float)"/>
     void Path(ReadOnlySpan<Vector3> points, float dash, DrawStyle style);
+    /// <summary>A path through <paramref name="points"/> drawn with <paramref name="dashes"/> (dash and gap lengths and
+    ///     an offset for marching dashes, world units).</summary>
+    void Path(ReadOnlySpan<Vector3> points, DashStyle dashes, DrawStyle style);
     /// <summary>An arrow from <paramref name="from"/> to <paramref name="to"/> with a head of
     ///     <paramref name="headSize"/> world units.</summary>
     void Arrow(Vector3 from, Vector3 to, float headSize);

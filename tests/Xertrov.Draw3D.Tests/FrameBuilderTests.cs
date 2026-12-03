@@ -44,6 +44,24 @@ public class FrameBuilderTests {
     }
 
     [Fact]
+    public void source_handle_reports_disabling() {
+        var b = new FrameBuilder();
+        IDraw3DContext c = b.CreateContext("t", "");
+        IDraw3DSourceHandle ok = c.AddFrameSource(_ => { });
+        IDraw3DSourceHandle bad = c.AddFrameSource(_ => throw new InvalidOperationException("boom"));
+        Build(b);
+        Assert.False(ok.Disabled);
+        Assert.Null(ok.DisabledReason);
+        Assert.True(bad.Disabled);
+        Assert.Contains("InvalidOperationException: boom", bad.DisabledReason);
+        bad.Dispose();
+        Assert.True(bad.Disabled);
+        Assert.Contains("boom", bad.DisabledReason);                 // the first reason stays
+        ok.Dispose();
+        Assert.Equal("removed", ok.DisabledReason);
+    }
+
+    [Fact]
     public void source_orders_reach_the_items() {
         var b = new FrameBuilder();
         IDraw3DContext c = b.CreateContext("t", "");
@@ -185,9 +203,9 @@ public class FrameBuilderTests {
     public void frame_info_reaches_sources() {
         var b = new FrameBuilder();
         FrameInfo seen = default;
-        b.CreateContext("t", "").AddFrameSource(f => seen = new FrameInfo(f.IsTick, f.TicksSinceLastBuild, f.FrameSeconds));
-        Build(b, new FrameInfo(true, 3, 0.0125f));
-        Assert.Equal(new FrameInfo(true, 3, 0.0125f), seen);
+        b.CreateContext("t", "").AddFrameSource(f => seen = new FrameInfo(f.IsTick, f.TicksSinceLastBuild, f.FrameSeconds, f.TimeMs));
+        Build(b, new FrameInfo(true, 3, 0.0125f, 99));
+        Assert.Equal(new FrameInfo(true, 3, 0.0125f, 99), seen);
     }
 
     [Fact]
