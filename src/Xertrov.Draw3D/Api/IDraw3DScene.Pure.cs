@@ -5,8 +5,6 @@ namespace Xertrov.Draw3D.Api;
 /// <summary>A group of retained objects: geometry recorded once and drawn every frame until disposed. Disposing the
 ///     scene disposes its objects. Safe from any thread.</summary>
 public interface IDraw3DScene : IDisposable {
-    /// <summary>The owner name given to <see cref="IDraw3D.CreateScene(string)"/>.</summary>
-    string Owner { get; }
     /// <summary>False hides every object of the scene.</summary>
     bool Visible { get; set; }
     /// <summary>Scenes and frame sources draw in ascending order (ties: creation order).</summary>

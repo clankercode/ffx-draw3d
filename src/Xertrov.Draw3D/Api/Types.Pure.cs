@@ -24,3 +24,20 @@ public enum SceneKind {
     /// <summary>A battle.</summary>
     Battle = 3,
 }
+
+/// <summary>An axis-aligned rectangle in pixels (origin top left, y down).</summary>
+public readonly record struct ScreenRect {
+    /// <summary>Left edge.</summary>
+    public float X { get; init; }
+    /// <summary>Top edge.</summary>
+    public float Y { get; init; }
+    /// <summary>Width.</summary>
+    public float Width { get; init; }
+    /// <summary>Height.</summary>
+    public float Height { get; init; }
+
+    /// <summary>The top-left corner.</summary>
+    public Vector2 Position => new(X, Y);
+    /// <summary>Width and height.</summary>
+    public Vector2 Size => new(Width, Height);
+}

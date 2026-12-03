@@ -7,8 +7,18 @@ namespace Xertrov.Draw3D.Api;
 ///     (the top of the style stack, <see cref="DrawStyle.Default"/> at the start). Calls with a non-finite position
 ///     or size draw nothing. Only valid inside the callback it was given to.</summary>
 public interface IDraw3DFrame {
-    /// <summary>The camera of the last rendered frame.</summary>
+    /// <summary>The camera of the frame being drawn (for retained builds: of the last rendered frame).</summary>
     IDraw3DCamera Camera { get; }
+    /// <summary>True when the game updated (ran its logic) since this source was last called. With a frame-rate
+    ///     unlocker the game draws several frames per update; positions read from game memory only change on
+    ///     ticks.</summary>
+    bool IsTick { get; }
+    /// <summary>Game updates since this source was last called (0 on frames drawn between updates; more than 1
+    ///     when the game caught up).</summary>
+    int TicksSinceLastBuild { get; }
+    /// <summary>Seconds since the previous rendered frame (0 for the first frame and retained builds), for
+    ///     consumers that move things smoothly themselves.</summary>
+    float FrameSeconds { get; }
     /// <summary>The current style (the top of the style stack).</summary>
     DrawStyle Style { get; }
     /// <summary>The current transform (the top of the transform stack): applied to every position recorded after
@@ -167,6 +177,8 @@ public interface IDraw3DFrame {
     /// <summary>A camera-facing texture <paramref name="sizePx"/> pixels tall (aspect kept), on the AfterPost layer
     ///     by default.</summary>
     void Icon(Vector3 position, IDraw3DTexture texture, float sizePx);
+    /// <inheritdoc cref="Icon(Vector3, IDraw3DTexture, float)"/>
+    void Icon(Vector3 position, IDraw3DTexture texture, float sizePx, DrawStyle style);
     /// <inheritdoc cref="Icon(Vector3, IDraw3DTexture, float)"/>
     void Icon(Anchor position, IDraw3DTexture texture, float sizePx, DrawStyle style);
 

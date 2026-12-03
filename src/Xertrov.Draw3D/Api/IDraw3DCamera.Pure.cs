@@ -26,12 +26,17 @@ public interface IDraw3DCamera {
     Vector2 TargetSize { get; }
     /// <summary>The rendered frame this camera belongs to.</summary>
     long Frame { get; }
+    /// <summary>Where the 3D target appears in the game window, in window pixels (the 16:9 picture, or the wider one
+    ///     under Widerscreen). A target pixel <c>p</c> is at <c>OutputRect.Position + p * OutputRect.Size /
+    ///     TargetSize</c> in the window (ImGui's coordinates).</summary>
+    ScreenRect OutputRect { get; }
 
-    /// <summary>Projects a game-space point to render-target pixels (origin top left) and depth (0 near, 1 far).
+    /// <summary>Projects a game-space point to 3D-target pixels (origin top left, <see cref="TargetSize"/>; see
+    ///     <see cref="OutputRect"/> for window pixels) and depth (0 near, 1 far).
     ///     False when the point is behind the camera or the camera is not valid; the pixel can lie outside the
     ///     target.</summary>
     bool WorldToScreen(Vector3 world, out Vector2 screenPx, out float depth);
 
-    /// <summary>The ray from the camera through a render-target pixel. False when the camera is not valid.</summary>
+    /// <summary>The ray from the camera through a 3D-target pixel. False when the camera is not valid.</summary>
     bool ScreenToWorldRay(Vector2 screenPx, out Ray3 ray);
 }

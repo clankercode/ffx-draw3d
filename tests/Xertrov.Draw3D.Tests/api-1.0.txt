@@ -87,13 +87,7 @@ M IDraw3D int ApiMinor { get;  }
 M IDraw3D IDraw3DCamera Camera { get;  }
 M IDraw3D Draw3DStatus Status { get;  }
 M IDraw3D string? StatusReason { get;  }
-M IDraw3D System.IDisposable AddFrameSource(string, System.Action<IDraw3DFrame>)
-M IDraw3D System.IDisposable AddFrameSource(string, System.Action<IDraw3DFrame>, int)
-M IDraw3D IDraw3DMesh CreateMesh(MeshData)
-M IDraw3D IDraw3DScene CreateScene(string)
-M IDraw3D IDraw3DTexture CreateTexture(TextureData)
-M IDraw3D IDraw3DTexture LoadTexture(string)
-M IDraw3D IDraw3DTexture LoadTexture(string, TextureOptions)
+M IDraw3D IDraw3DContext CreateContext(string, string)
 T IDraw3DCamera interface
 M IDraw3DCamera float Aspect { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Eye { get;  }
@@ -104,13 +98,26 @@ M IDraw3DCamera long Frame { get;  }
 M IDraw3DCamera bool IsValid { get;  }
 M IDraw3DCamera SceneKind Kind { get;  }
 M IDraw3DCamera float Near { get;  }
+M IDraw3DCamera ScreenRect OutputRect { get;  }
 M IDraw3DCamera System.Numerics.Vector2 TargetSize { get;  }
 M IDraw3DCamera System.Numerics.Matrix4x4 ViewProjection { get;  }
 M IDraw3DCamera bool ScreenToWorldRay(System.Numerics.Vector2, out Ray3)
 M IDraw3DCamera bool WorldToScreen(System.Numerics.Vector3, out System.Numerics.Vector2, out float)
+T IDraw3DContext interface : System.IDisposable
+M IDraw3DContext string Owner { get;  }
+M IDraw3DContext System.IDisposable AddFrameSource(System.Action<IDraw3DFrame>)
+M IDraw3DContext System.IDisposable AddFrameSource(System.Action<IDraw3DFrame>, int)
+M IDraw3DContext IDraw3DMesh CreateMesh(MeshData)
+M IDraw3DContext IDraw3DScene CreateScene()
+M IDraw3DContext IDraw3DTexture CreateTexture(TextureData)
+M IDraw3DContext IDraw3DTexture LoadTexture(string)
+M IDraw3DContext IDraw3DTexture LoadTexture(string, TextureOptions)
 T IDraw3DFrame interface
 M IDraw3DFrame IDraw3DCamera Camera { get;  }
+M IDraw3DFrame float FrameSeconds { get;  }
+M IDraw3DFrame bool IsTick { get;  }
 M IDraw3DFrame DrawStyle Style { get;  }
+M IDraw3DFrame int TicksSinceLastBuild { get;  }
 M IDraw3DFrame System.Numerics.Matrix4x4 Transform { get;  }
 M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float)
 M IDraw3DFrame void Arrow(System.Numerics.Vector3, System.Numerics.Vector3, float, DrawStyle)
@@ -132,6 +139,7 @@ M IDraw3DFrame void Grid(System.Numerics.Vector3, System.Numerics.Vector3, float
 M IDraw3DFrame void Grid(System.Numerics.Vector3, System.Numerics.Vector3, float, int, DrawStyle)
 M IDraw3DFrame void Icon(Anchor, IDraw3DTexture, float, DrawStyle)
 M IDraw3DFrame void Icon(System.Numerics.Vector3, IDraw3DTexture, float)
+M IDraw3DFrame void Icon(System.Numerics.Vector3, IDraw3DTexture, float, DrawStyle)
 M IDraw3DFrame void Label(Anchor, string, LabelStyle)
 M IDraw3DFrame void Label(System.Numerics.Vector3, string)
 M IDraw3DFrame void Label(System.Numerics.Vector3, string, LabelStyle)
@@ -195,7 +203,6 @@ M IDraw3DObject bool Visible { get; set; }
 M IDraw3DObject void Rebuild(System.Action<IDraw3DFrame>)
 T IDraw3DScene interface : System.IDisposable
 M IDraw3DScene int Order { get; set; }
-M IDraw3DScene string Owner { get;  }
 M IDraw3DScene bool Visible { get; set; }
 M IDraw3DScene IDraw3DObject Add(System.Action<IDraw3DFrame>)
 T IDraw3DTexture interface : System.IDisposable
@@ -255,6 +262,14 @@ M SceneKind Other = 0
 M SceneKind Field3D = 1
 M SceneKind Field2D = 2
 M SceneKind Battle = 3
+T ScreenRect struct : System.IEquatable<ScreenRect>
+M ScreenRect float Height { get; init; }
+M ScreenRect System.Numerics.Vector2 Position { get;  }
+M ScreenRect System.Numerics.Vector2 Size { get;  }
+M ScreenRect float Width { get; init; }
+M ScreenRect float X { get; init; }
+M ScreenRect float Y { get; init; }
+M ScreenRect bool Equals(ScreenRect)
 T SizeMode enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 M SizeMode Pixels = 0
 M SizeMode World = 1

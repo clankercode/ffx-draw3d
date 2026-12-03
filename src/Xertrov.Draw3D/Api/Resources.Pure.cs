@@ -24,7 +24,7 @@ public interface IDraw3DMesh : IDisposable {
     string? Error { get; }
 }
 
-/// <summary>Options for <see cref="IDraw3D.LoadTexture(string, TextureOptions)"/>. Zero values are defaults.</summary>
+/// <summary>Options for <see cref="IDraw3DContext.LoadTexture(string, TextureOptions)"/>. Zero values are defaults.</summary>
 public readonly record struct TextureOptions {
     /// <summary>True: no mipmaps (a texture always shown at its own size).</summary>
     public bool NoMips { get; init; }

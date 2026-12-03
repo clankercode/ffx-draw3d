@@ -1,7 +1,8 @@
 # ffx-draw3d (`xertrov.draw3d`): design
 
-Date: 2026-12-03. Status: **revision 2**. Revision 1 was reviewed independently (Opus, fresh context; verdict
-"approve with changes": 1 blocker, 9 major, 6 minor). This revision applies every finding and the M1 live results.
+Date: 2026-12-03. Status: **revision 3**. Revisions 1 and 2 were each reviewed by a fresh independent reviewer
+(Opus; both "approve with changes": round 1 had 1 blocker, 9 major and 6 minor findings; round 2 had 1 blocker, 9 major
+and a group of minor ones, all checked against Ghidra). This revision applies every finding and the M1 live results.
 Section 13 maps each finding to its change. The user set this as an autonomous goal, so the brainstorming approval
 gate is an independent review (section 13).
 
@@ -65,8 +66,14 @@ design rests on:
   (0x00cccaa0). At that point the main pass's targets are bound: colour pm+0x8c (slot 0, R8G8B8A8_UNORM), the
   normals target pm+0x94 (slot 1, R8G8B8A8_UNORM, read later by HDAO), depth-stencil pm+0x90 (D24_UNORM_S8_UINT on
   R24G8_TYPELESS, no MSAA by default). Live: exactly one callback per rendered frame at title, field and battle.
-- **Later points.** `runFlag1000` (0x0066a807) runs after `renderPostAA` (0x0066a6ed) and before `DrawNormalUI`
-  (0x0066ac1f) (inferred from call-site order, to confirm live): post-processed scene, no UI yet.
+- **Flag 0x1000 is not usable (review round 2, Ghidra-verified).** It is the game's screen-fade channel:
+  `graphicAddScreenFadeTask` 0x00639240 registers flags 0x1001; when any 0x1000 delegation ran,
+  `RenderDelegationHelper_runFlag1000` 0x006ae450 returns 1 and every caller skips
+  `PostProcessManager_renderScreenFade` 0x00697490 (and stores the result in `g_ScreenFadeDelegated` 0x00ccb9c1);
+  it writes into the delegation's data block; `updateFFX` removes every 0x1000 record before each update
+  (`graphicRemoveDelegations_0063dab0`); and it runs at four different places in `PhyreScene_render`. 0x800 and
+  0x8000 are fade flags too. The `AfterPost` layer therefore needs a chaining hook on a single-caller post-AA
+  function (section 6).
 - **Registration without a code hook.** `graphicRegisterDelegation` 0x006429f0 (cdecl: data*, size, flags, fn) adds
   a delegation; `PhyreScene_fieldMapInitialize` clears all of them on each map init (live: 6 re-registrations from
   boot to a battle). `clearDelegations` recycles records, so presence is detected by scanning for draw3d's `fn`.
@@ -74,14 +81,27 @@ design rests on:
   vectors as System.Numerics stores them; the same bytes are a column-major matrix for column vectors), OpenGL clip z
   (-w..w). **Render space = game space with x and y negated.** draw3d's VP = `S(-1,-1,1) · VP_cam · Z`, Z: z' = 0.5z
   + 0.5w. Depth is standard (cleared to 1.0, near = 0). Game y points down.
-- **2D rooms.** When `g_PhyreScene3D` (0x00ccb9c0) is 0, `Project3DPointOntoScreen` 0x006526a0 does not use +0x74; it
-  uses `GetScreenAdjustedView` × inverse(camera +0xb4). draw3d derives its VP from that branch there.
+- **2D rooms.** `PhyreScene_Draw3DWorld` 0x0064fbb0 writes `GetScreenAdjustedView` (projection × the 4/3 and shift
+  matrix) into camera +0x34 and calls `updateViewMatrices` when scene +0xf9c7 == 0 and `g_PhyreScene3D` (0x00ccb9c0)
+  == 0, so at the 0x4000 point camera +0x74 already is the matrix the 2D room's characters are drawn with. draw3d
+  uses the +0x74 snapshot in every scene (deriving it again from +0x34 would apply the 4/3 scale twice; review
+  round 2). Whether pre-rendered backgrounds write depth is open: until measured, occlusion by painted walls in 2D
+  rooms is not promised.
 - **Device.** Feature level 11_0 live (10_x possible): shaders target `vs_4_0` / `ps_4_0`. `g_RenderInterface`
   0x00c94f00: device +0x6c, context +0x70, bound RTVs +0x2b8 (count +0x2fc), DSV +0x2d8, target size +0x1334/+0x1338.
   Phyre caches its bound state, so draw3d restores everything it changes.
 - **fps-unlock.** Tick, redraw and repeat frames all render, so the callback runs once per presented frame. The
   unlocker interpolates character roots and bones on redraws, so a position copied from `chr_pos_vec` steps at
-  the tick rate while the model moves smoothly (`2026-12-01-fps-step-patterns.md`).
+  the tick rate while the model moves smoothly (`2026-12-01-fps-step-patterns.md`). **Updates are not one per
+  frame** (review round 2): `updateFFX` 0x00822840 runs `Sg_MainLoop` in a loop while `g_VoiceHold` is non-zero,
+  which fps-unlock sets to its catch-up count, and skips it on repeat frames; Fahrenheit's `PostUpdate` therefore
+  fires N, 0 or 1 times per rendered frame.
+- **Main thread and render thread overlap.** The main thread records frame N+1 while the render thread plays frame
+  N (including draw3d's queued callback); `syncRender` 0x005bc3f0 is the per-frame barrier.
+- **Anchors.** Field actors: Fahrenheit `Globals.actors` (`*(Actor**)0x01FC44E4`, 0x880 bytes each, `chr_pos_vec`
+  +0xC). Battle: `player_characters` / `monster_characters` (`*(Chr**)0x00D334D4` / `0x00D34468`, 0xF90 bytes,
+  `Chr.actor` +0). The drawn (interpolated) root and a head point are M2 research items with confidence tags in
+  ff33 `research/ffx/2026-12-03-draw3d-anchors.md`, settled before the anchor resolver is written.
 - **Fahrenheit alpha12 vs alpha13.** alpha12's `fh.dll` exposes CsWin32 D3D11 types and Hexa.NET.DirectXTex;
   upstream main (alpha13) replaces CsWin32 with TerraFX.Interop.Windows, removes DirectXTex (WIC via an internal
   `FhImaging`) and targets .NET 11. draw3d therefore uses **no fh.dll D3D/DXGI/imaging type**.
@@ -105,9 +125,12 @@ right after the worlds are recorded) queues a 0x2c callback into the frame's com
 the render thread in order, with the world's colour and depth bound. No code hook. Fallback if the registry ever
 proves unusable: a hook on `runFlag4000` that does the same queueing.
 
-**C+ (also chosen).** The same mechanism at a second point, flag 0x1000 (after post-AA, before the UI), for the
-`AfterPost` layer: crisp text, icons and labels that should not get motion blur, DOF, distortion or post-AA, still
-under the UI. Depth there is the scene's depth (resolved, same size) bound read-only by draw3d itself. A third
+**C+ (M3).** An `AfterPost` layer for crisp text, icons and labels (no motion blur, DOF, distortion or post-AA, still
+under the UI) needs a second point after post-AA. Flag 0x1000 is the game's fade channel and is rejected (section 2).
+M3 adds a chaining hook on a single-caller function (`PhyreScene_renderPostAA` 0x006535b0, only caller 0x0066a6ed,
+or `PostProcessManager_renderBright` 0x00695440, only caller 0x0066a704) that calls the original and then queues a
+second 0x2c callback; the bound colour target after SMAA and FXAA is confirmed live first. Until it lands,
+`AfterPost` draws on the World layer (the API keeps the enum; `Status` reports which layers are live). A third
 `Overlay` layer (over everything, for debug text) uses ImGui's background draw list inside Fahrenheit's
 `render_imgui`: no D3D state, no back-buffer reference held (so `ResizeBuffers`/Alt+Enter stay safe), fonts free.
 
@@ -119,15 +142,13 @@ consumer mods (game thread; resources and retained objects from any thread)
    ▼
 Frontend (pure C#, no D3D, no Fahrenheit)       ── unit tests run here, Linux, no game
    recorder per source ─┐
-   retained scenes      ├─► FrameBuilder (game thread, PostUpdate and on redraw-only frames):
-   resources            ─┘     immutable FramePacket = vertex/index data in world space, draw items sorted by
-                               (layer, pass, pipeline key, texture), per-item style; camera-independent
-   │ publish (volatile swap, newest wins; pool of 3)
-   ▼
-Game glue (Draw3DModule, main thread)
-   delegation 0x4000 (World) and 0x1000 (AfterPost): snapshot camera + resolve actor anchors, pick the newest
-   packet, queueCallback(render_cb, slot); nothing else (it runs under the game's delegation mutex)
-   │ 0x2c command, stream order, one frame later
+   retained scenes      ├─► FrameBuilder: one FramePacket per rendered frame = vertex data in world space,
+   resources            ─┘     draw items (layer, pass, pipeline key, texture, anchor), camera-independent
+   ▲ build
+Game glue (Draw3DModule, main thread, the 0x4000 delegation, once per rendered frame)
+   snapshot camera → run frame sources into a free packet → resolve anchors → queueCallback(render_cb, packet)
+   (empty packet: nothing queued). PostUpdate only counts ticks.
+   │ 0x2c command, stream order, played while the main thread records the next frame
    ▼
 Backend (render thread, D3D11 through draw3d's own raw COM interop)
    StateGuard: save every state draw3d touches; draw; restore (verified by a dev check)
@@ -141,11 +162,11 @@ Backend (render thread, D3D11 through draw3d's own raw COM interop)
 | Unit | Files (`src/Xertrov.Draw3D/`) | Purpose | Depends on |
 |---|---|---|---|
 | Public API | `Api/*.Pure.cs` | interfaces, `readonly record struct` styles, enums consumers use | nothing |
-| Maths | `Math/*.Pure.cs` | camera snapshot, game↔render space, clip-z remap, world↔screen, frustum, screen ray, 2D-room VP | `System.Numerics` |
+| Maths | `Maths/*.Pure.cs` | camera snapshot, game↔render space, clip-z remap, world↔screen, frustum, screen ray, the game's projection (tests) | `System.Numerics` |
 | Geometry | `Geometry/*.Pure.cs` | tessellation (circles, arcs, boxes, spheres, cylinders, cones, capsules, arrows, grids, frusta) into world-space vertices; line/billboard/text vertices carry expansion attributes, not screen positions | Maths |
 | Recorder | `Frame/*.Pure.cs` | per-source recording, retained scenes, frame assembly, sorting, batching, limits, anchors | Geometry |
 | Text | `Text/*.Pure.cs` | built-in bitmap font (our own, embedded), layout into glyph quads | Recorder |
-| Imaging | `Imaging/*.Pure.cs` + `Imaging/Wic.cs` | DDS reader (BCn/RGBA, mips) in pure C#; PNG/JPEG/BMP/TGA through WIC by draw3d's own COM calls | nothing / Win32 |
+| Imaging | `Imaging/*.Pure.cs` + `Imaging/Wic.cs` | DDS, PNG, TGA readers and CPU mips in pure C#; JPEG/BMP through WIC by draw3d's own COM calls | nothing / Win32 |
 | Interop | `Interop/*.cs` | raw vtable function pointers for `ID3D11Device`, `ID3D11DeviceContext(1)`, resources, views, states, `IUnknown`; HRESULT checks; no fh.dll types | Win32 only |
 | Game glue | `Draw3DModule*.cs`, `Game/*.cs` | Fahrenheit module, settings, delegations, camera and actor reads, publishing | Fahrenheit, game |
 | D3D11 backend | `Render/*.cs` | state guard, resource cache, pipelines, rings, draw execution | Interop |
@@ -156,26 +177,36 @@ pattern).
 
 ### 4.2 Threads and data flow
 
-- **Consumers** register frame sources and call them from draw3d on the game thread; retained scenes and resources
-  can be changed from any thread (lock-protected, cheap).
-- **Frame build** runs on the game thread in Fahrenheit's `PostUpdate` (after the game's logic for the tick): each
-  source records its draws, retained scenes are merged, and one immutable `FramePacket` is built. Packets hold
-  world-space geometry plus per-vertex expansion attributes, so **they do not depend on the camera** and a redraw
-  frame reuses the last packet unchanged.
-- **Delegation fn** (main thread, under the game's delegation mutex, inside `PhyreScene_render`): snapshots the
-  camera (VP, eye, near/far, target size, 2D/3D), resolves actor anchors from the same transforms the renderer
-  uses, writes them into the packet's small per-frame constant block, and queues the render callback. No consumer
-  code runs here; the fn is wrapped in a catch-all and budgeted (< 50 µs).
+- **Consumers** register frame sources and draw3d calls them on the main thread; retained scenes and resources can
+  be changed from any thread (lock-protected, cheap).
+- **Frame build, once per rendered frame** (review round 2: `PostUpdate` fires N, 0 or 1 times per frame under
+  fps-unlock). It runs inside draw3d's 0x4000 delegation fn (main thread, inside `PhyreScene_render`, after the
+  world is recorded and after fps-unlock's interpolation): snapshot the camera (+0x74, eye, near/far, target size,
+  scene kind); take a Free packet; run every frame source into it (each in its own try/catch; a throwing source is
+  rolled back and disabled, logged once); append the retained objects; resolve anchors into the packet's anchor
+  table; queue the render callback with the packet. A frame with nothing to draw queues nothing. The frame passed to
+  sources carries `Camera`, `IsTick` (a game update ran since the last build), `TicksSinceLastBuild` and
+  `FrameSeconds`, so consumers that smooth their own positions (remote players) get called on every drawn frame
+  with the time step.
+- **The delegation mutex.** The game calls delegation fns holding mutex 0x00cccaa0; consumer code therefore runs
+  under it. Only the main thread takes that mutex (registration happens on the main thread, section 8), so a
+  source that blocks only stalls the frame; sources must be quick, and the frame build has a soft budget the debug
+  HUD reports per source. Consumers must not call `graphicRegisterDelegation` from a source.
+- **Packets have owners** (review round 2: the render thread plays frame N while the main thread records N+1).
+  States: Free → Building (main) → Queued (in the command stream) → Free again only from the render callback after
+  drawing it. A packet whose callback never ran (the command was dropped, `queueCallback` returned 0xd) is returned
+  by the main thread after the next `syncRender`-separated frame (the delegation sees its queue frame is two frames
+  old). The pool grows on demand (normally 2–3 packets) and never recycles a Queued packet.
 - **Render thread** callback: reads only render-side state (`OMGetRenderTargets`, `RSGetViewports`), uploads the
-  packet into the rings, draws, restores state, marks the packet consumed. A pool of 3 packets means the game thread
-  never waits; when full, the oldest unconsumed packet is dropped.
-- **Immediate draws are per tick**: a source is asked every game update and its draws persist on redraw frames
-  until the next update (the per-frame-updates rule holds at any frame rate). Retained objects stay until disposed.
+  packet into the rings, draws, restores state, frees the packet.
+- **Immediate draws are per rendered frame**: sources are asked once per drawn frame (tick, redraw and repeat frames
+  alike), so the per-frame-updates rule holds at any frame rate. Retained objects stay until disposed.
 - **Smoothness under fps-unlock.** Camera-relative work (line widths, billboards, text facing, pixel sizes) is done
   in the vertex shader with the camera constants of the frame actually drawn, so nothing swims. Positions that
   follow characters use **anchors** (`Anchor.Player`, `Anchor.Actor(index)`, `Anchor.PartyMember(slot)` with an
   offset), resolved in the delegation from the interpolated transforms, so markers move with the model. Positions
-  given as plain vectors are drawn where they are given (consumers smooth their own, e.g. remote players).
+  given as plain vectors are drawn where they are given (consumers smooth their own with `FrameSeconds`, e.g.
+  remote players).
 
 ### 4.3 Space and conventions
 
@@ -199,24 +230,30 @@ pins the surface).
 public interface IDraw3D {
     int ApiMajor { get; }  int ApiMinor { get; }
     Draw3DStatus Status { get; }                 // Ready / Starting / Unavailable(reason) / Disabled
+    string? StatusReason { get; }
     IDraw3DCamera Camera { get; }                // last snapshot (any thread)
+    IDraw3DContext CreateContext(string owner, string modFolder);   // one per consumer (review round 2)
+}
 
-    IDisposable AddFrameSource(string owner, Action<IDraw3DFrame> draw);        // called each game update
-    IDisposable AddFrameSource(string owner, Action<IDraw3DFrame> draw, int order);
-    IDraw3DScene CreateScene(string owner);       // retained group: visible flag, order; disposing frees all
-
-    IDraw3DTexture LoadTexture(string path);      // dds (pure reader), png/jpg/bmp/tga (WIC)
+public interface IDraw3DContext : IDisposable {  // disposing frees everything the consumer made
+    string Owner { get; }
+    IDisposable AddFrameSource(Action<IDraw3DFrame> draw);        // called once per rendered frame
+    IDisposable AddFrameSource(Action<IDraw3DFrame> draw, int order);
+    IDraw3DScene CreateScene();                   // retained group: visible flag, order; disposing frees all
+    IDraw3DTexture LoadTexture(string path);      // relative to modFolder; dds, png, tga (pure), jpg/bmp (WIC)
     IDraw3DTexture LoadTexture(string path, TextureOptions options);
     IDraw3DTexture CreateTexture(TextureData data);                   // RGBA8 pixels from memory
     IDraw3DMesh CreateMesh(MeshData data);        // positions (+normals, uvs, colours), indices, topology
-
-    bool WorldToScreen(Vector3 world, out Vector2 screenPx, out float depth);
-    Ray3 ScreenToWorldRay(Vector2 screenPx);
 }
 ```
 
-`LoadTexture` resolves a relative path against the **calling consumer's mod folder** (the folder of the assembly
-that owns the `owner` string's registration; an explicit absolute path is used as is).
+A consumer calls `CreateContext(Manifest.Id, mod_context.Paths.ModDir.FullName)` once. `LoadTexture` resolves a
+relative path against that folder (an absolute path is used as is); the context names the owner in logs and the HUD.
+The camera's `WorldToScreen` / `ScreenToWorldRay` work in **scene-target pixels** (the 3D target's size,
+`TargetSize`); `IDraw3DCamera.OutputRect` maps them to window pixels (the 16:9 or Widerscreen output rectangle,
+computed from f32 0x00c34154 the way `setNon16By9Viewport` 0x00698750 does, with no link to Widerscreen).
+**Consumers never implement draw3d's interfaces** (stated in the docs and the XML docs), so members can be added
+within major 1.
 
 **Absent draw3d:** consumers reference draw3d compile-only (`Private=false`) and resolve it at runtime with
 `FhModuleHandle<Draw3DModule>`. A method whose body names any draw3d type throws `FileNotFoundException` when the
@@ -256,8 +293,10 @@ vocabulary as immediate mode, no per-shape descriptor types. A retained object c
   dimmed in a second pass with depth `GREATER`, visible parts normal), `Always`.
 - `Blend`: `Opaque`, `Alpha` (default), `Additive`, `Premultiplied`.
 - `Layer`: `World` (default for geometry: before VFX and post-process), `AfterPost` (default for `Text`, `Label`,
-  `Icon`, marker icons: after post-AA, under the UI, depth-tested against the scene depth), `Overlay` (ImGui
-  background list: over everything, no depth; for debug text).
+  `Icon`, marker icons: after post-AA, under the UI, depth-tested against the scene depth; M3, drawn on `World`
+  until then), `Overlay` (ImGui background list: over everything, no depth; for debug text).
+- Text: the built-in font covers printable ASCII and Latin-1 (U+0020..U+007E, U+00A0..U+00FF); any other character
+  draws the fallback glyph `?`. Consumers with other scripts use textures (icons) for now.
 - `Lighting`: `Unlit` (default) or `SimpleLit` (key light + ambient from the camera direction).
 - `Cull`: `None` (default), `Back`, `Front`.
 - Pixel-size lines, points, billboards and text are expanded **in the vertex shader** (`vs_4_0`, no geometry shader)
@@ -269,8 +308,9 @@ vocabulary as immediate mode, no per-shape descriptor types. A retained object c
 
 `ViewProjection` (game space → D3D clip), `Eye`, `Forward`, `Near`, `Far`, `FovY`, `Aspect`, `TargetSize`,
 `SceneKind` (`Field3D` / `Field2D` / `Battle` / `Other`), `IsValid` (false only when there is no camera at all:
-FMV, loading, title before the first scene), `FrameIndex`. In `Field2D` the VP comes from the 2D branch of
-`Project3DPointOntoScreen`; parity with the game's function is tested in M2 in one 2D room. Consumers that want
+FMV, loading, title before the first scene), `Frame`, `OutputRect`. In every scene the VP is the camera's +0x74
+snapshot (in `Field2D` that already is the 2D-adjusted matrix, section 2); parity with
+`Project3DPointOntoScreen`'s 2D branch is checked live in M2 in one 2D room. Consumers that want
 their own fallback in 2D rooms check `SceneKind`.
 
 ## 6. Native integration details
@@ -278,15 +318,24 @@ their own fallback in 2D rooms check `SceneKind`.
 - **World layer:** flag 0x4000 (live-verified). Binds nothing new: the game's slot 0, slot 1 and DSV stay bound.
   Draw3d's blend state writes slot 0 only (`IndependentBlendEnable`, RT1..7 write mask 0), so the normals target
   pm+0x94 keeps the world's values (HDAO reads it later). The draw3d pixel shaders output `SV_Target0` only.
-- **AfterPost layer:** flag 0x1000 (call-site order inferred; M2 confirms live, and if the order is wrong the layer
-  moves to the delegation that is). Draw3d binds the current colour target and a read-only DSV on the scene depth
-  (created once per depth texture; same size, since the post chain keeps the scene size), restores the game's
-  bindings after.
-- **Overlay layer:** ImGui background draw list in `render_imgui`; 2D screen positions from `WorldToScreen` mapped
-  through the output viewport (Widerscreen's `Coordinates.OutputViewport` when present, else the stock 16:9 rect).
-- **MSAA:** state objects do not depend on sample count; only the rasterizer's `MultisampleEnable` and
+- **AfterPost layer (M3):** a chaining hook on `PhyreScene_renderPostAA` 0x006535b0 (single caller) or
+  `PostProcessManager_renderBright` 0x00695440 (single caller), chosen live; it calls the original and queues a
+  second 0x2c callback with the same packet (the packet's Queued count is 2 for that frame). Draw3d binds the bound
+  colour target and a read-only DSV on the scene depth pm+0x90 and sets the viewport explicitly from the RTV's size
+  (the DSV bound at that point is the window depth, a different size under render scaling). **MSAA:** D3D11 cannot
+  resolve D24S8, so when the RTV and pm+0x90 sample counts differ, AfterPost draws with `Always` depth and logs it
+  once (a sample-0 depth-resolve pass is a later option). Confirmed live before it ships: the bound target after SMAA
+  and FXAA, that VFX and post passes leave pm+0x90 as the world left it, and that `g_ScreenFadeDelegated`
+  0x00ccb9c1 stays 0.
+- **Overlay layer:** ImGui background draw list in `render_imgui`; positions from `WorldToScreen` mapped through
+  `IDraw3DCamera.OutputRect`.
+- **MSAA (World):** state objects do not depend on sample count; only the rasterizer's `MultisampleEnable` and
   alpha-to-coverage follow the bound targets' sample count (read live).
-- **Pause/menus/fades:** World and AfterPost are under the Esc menu and the UI by construction.
+- **Pause/menus/fades:** World and AfterPost are under the Esc menu and the UI by construction; draw3d never touches
+  the fade delegations (0x800, 0x1000, 0x8000).
+- **HDAO:** `TestWrite` and opaque meshes write depth but not normals (slot 1 masked); HDAO reads pm+0x94, so a live
+  check looks for AO halos around depth-writing draw3d geometry; if present, opaque depth-writing draws also write
+  a flat normal into slot 1.
 - **Widerscreen:** nothing to do; the camera and target size already include its changes. Draw3d hooks nothing
   Widerscreen hooks.
 
@@ -301,9 +350,14 @@ their own fallback in 2D rooms check `SceneKind`.
   `GetDevice`, AddRef'd once; `ID3D11DeviceContext1` queried (fallback: plain context, no CB windows).
 - **StateGuard:** saves and restores IA (topology, layout, VB slots used, IB), VS/PS shaders, CB slots used (with
   `*GetConstantBuffers1`/`*SetConstantBuffers1` first-constant/count windows when available), SRV and sampler slots
-  used, GS/HS/DS (nulled for draw3d's draws, restored after), RS state + viewport + scissor, OM blend (factor, sample
-  mask), depth-stencil (stencil ref), and RTVs/DSV when a layer rebinds them. `SwapDeviceContextState` is evaluated
+  used, GS/HS/DS (nulled for draw3d's draws, restored after), RS state + every viewport and scissor rectangle, OM
+  blend (factor, sample mask), depth-stencil (stencil ref), and RTVs/DSV plus UAVs
+  (`OMGetRenderTargetsAndUnorderedAccessViews`) when a layer rebinds them. `SwapDeviceContextState` is evaluated
   in M2 as an alternative guard; the `Get*` before/after comparison stays as the dev check either way.
+- **Near plane:** every vertex-shader expansion (lines, points, billboards, glyphs) clips its segment or centre to
+  w ≥ ε before dividing (each line vertex carries both endpoints; a corner whose own end is behind the camera moves
+  to the clipped point; a quad whose centre is behind the camera collapses); pixel offsets scale by w. The C# mirror
+  (`LineExpansion`) is tested with w ≤ 0 ends.
 - **Shaders (DXBC vs_4_0/ps_4_0):** `vs_line` (expands a segment to a quad in clip space), `vs_point`,
   `vs_billboard` (icons, text glyphs), `vs_mesh` (position/normal/uv/colour, per-draw world + colour), `ps_color`,
   `ps_tex`, `ps_lit`, `ps_text` (smoothed bitmap font), `ps_xray`. Built by `scripts/build-shaders.sh` with Microsoft's
@@ -313,9 +367,11 @@ their own fallback in 2D rooms check `SceneKind`.
   buffers into the address space); a full ring splits the draw. `Map(NO_OVERWRITE)` on dynamic constant buffers only
   when `D3D11_FEATURE_D3D11_OPTIONS.MapNoOverwriteOnDynamicConstantBuffer` is set; else `DISCARD`. Static meshes and
   retained objects in `IMMUTABLE` buffers created on a worker thread.
-- **Textures:** DDS read in pure C# (BC1-7, RGBA8/BGRA8, mips as stored); PNG/JPEG/BMP/TGA through draw3d's own WIC
-  calls (WIC ships with Windows and Wine) into RGBA8; mips generated with `GenerateMips`; textures created with
-  initial data on a worker thread; SRVs cached; handles reference-counted; releases deferred 3 frames.
+- **Textures (review round 2):** DDS, PNG (inflate via `ZLibStream`) and TGA decoded in pure C# (Windows' WIC has no
+  TGA codec; Wine's does); JPEG and BMP through draw3d's own WIC calls on a dedicated loader thread that called
+  `CoInitializeEx(MTA)`; mips generated on the CPU on that thread (box filter, sRGB-unaware like the game's UI);
+  textures created `IMMUTABLE` with all mips as initial data on the loader thread (thread-safe device); SRVs cached;
+  handles reference-counted; releases deferred until no Queued packet references them.
 - **Batching:** items sorted by (layer, pass: opaque → alpha back-to-front → x-ray), pipeline key, texture;
   contiguous items with the same key become one `DrawIndexed`.
 - **Failure:** any HRESULT failure or exception in the render callback disables the backend for the session, logs
@@ -332,9 +388,11 @@ their own fallback in 2D rooms check `SceneKind`.
   Only setting kinds the alpha13 settings rework keeps (bool, number, choice).
 - **Hooks:** none in the hot path. Fallback hook on `runFlag4000` only if the registry ever fails; any hook is
   checked on the first update (alpha12 rule).
-- **Registration:** each update (and from the render callback's watchdog when updates pause) checks for draw3d's
-  `fn` in the helper's records under the mutex and re-registers when absent. The data block carries a magic and a
-  generation; a frame counter dedupes, so a duplicate registration never draws twice.
+- **Registration (main thread only; review round 2):** each `PostUpdate` checks for draw3d's `fn` in the helper's
+  records under the mutex and re-registers when absent. The render thread never touches the registry (it would
+  deadlock against `queueCallback`'s hand-off); when it sees no callback for a while it only sets a "missing" flag
+  the HUD shows. The data block carries a magic and a generation; a frame counter dedupes, so a duplicate
+  registration never draws twice. Flag 0x4000 records never get +8 written (verified), unlike 0x1000 ones.
 - **Achievement block:** draw3d and its sample do no automated play; neither carries the ff33 block (as Widerscreen).
 - **Load order:** independent; the API is usable from first use (lazy). Under alpha13 the runtime loads last;
   draw3d does not depend on the order.
@@ -346,7 +404,7 @@ their own fallback in 2D rooms check `SceneKind`.
 ffx-draw3d/
   AGENTS.md, CLAUDE.md (@AGENTS.md), README.md (players + mod authors), CHANGELOG.md, LICENSE (Unlicense)
   Directory.Build.props/.targets, global.json, Xertrov.Draw3D.slnx, .gitignore
-  src/Xertrov.Draw3D/            the mod (Api/, Math/, Geometry/, Frame/, Text/, Imaging/, Interop/, Game/, Render/,
+  src/Xertrov.Draw3D/            the mod (Api/, Maths/, Geometry/, Frame/, Text/, Imaging/, Interop/, Game/, Render/,
                                  Shaders/, lang/, settings.tiers.json)
   tests/Xertrov.Draw3D.Tests/    xunit: maths, geometry, recorder, batching, font, DDS, API snapshot, docs snippets,
                                  sample rules (docs:absent), shader hashes, source-scan rules
@@ -368,13 +426,18 @@ the Stage 0 JIT trap).
   and 2D branches); clip-z remap; tessellation (counts, closure, normals, winding); vertex-shader expansion maths
   mirrored in C# and compared; batching keys and sort order; packet assembly and limits; font layout; DDS parsing
   on generated files; API surface snapshot; docs-snippet equality; sample docs:absent scan; shader hash check.
-- **JIT check (CI and pre-release):** `scripts/jitcheck.sh` JIT-compiles every method of the built DLL with the x86
-  .NET runtime and `DOTNET_TieredCompilation=0`, `DOTNET_JitStdOutFile`, `DOTNET_JitDisasmSummary=1`, and fails on any
-  `MinOpts` (except methods marked `NoOptimization`). Under wine locally; on a Windows runner in CI.
+- **JIT check (CI and pre-release):** `scripts/jitcheck.sh` JIT-compiles every method of the built DLL (compiler-
+  generated types and closed generic instantiations included) with the x86 .NET runtime Fahrenheit alpha12 ships
+  (10.0.15, where the trap was measured) and `DOTNET_TieredCompilation=0`, `DOTNET_JitStdOutFile`,
+  `DOTNET_JitDisasmSummary=1`, and fails on any `MinOpts` (except methods marked `NoOptimization`). Under wine
+  locally; on a Windows runner in CI.
+- **Interop slot test:** the ~45 vtable slot indices draw3d calls are pinned against the order of the SDK headers'
+  methods (a table in the test, checked by hand once against `d3d11.h`).
 - **Live checks (scratch tmc instance, never 21; test spots by save, goto_room or battle.start):**
   - **Pixel identity:** draw3d loaded with nothing drawn vs not loaded, same paused frame.
-  - **Toggle diff:** the same paused frame with draw3d's draws on and off; only draw3d's pixels may differ (no
-    masks of animated scenes).
+  - **Toggle diff:** the same paused frame with draw3d's draws on and off, with SMAA/FXAA, blur and DOF off (they
+    spread draw3d's pixels legitimately); only draw3d's pixels (dilated by 2 px) may differ.
+  - **Fades:** a room-change fade and a battle-in fade still draw with draw3d loaded; 0x00ccb9c1 stays 0.
   - Occlusion proof (a marker behind a wall hidden; `XRay` dimmed; `Always` shown); aspect sweep with Widerscreen
     (16:9, 21:9, 32:9, 4:3); battle with actor anchors; MSAA on/off; Esc menu; room change; soft reset; fps-unlock
     at 60/120 (anchored marker moves with the model); FMV; a 2D room (VP parity).
@@ -390,9 +453,11 @@ the Stage 0 JIT trap).
   render space confirmed, occlusion confirmed (research note section 6).
 - **M2 First consumers:** maths, geometry, recorder, interop, backend (state guard, rings, shaders), lines (VS
   expansion), wire and solid shapes, depth modes incl. XRay, depth bias, anchors, text (built-in font), markers,
-  rings, beacons, labels, paths, the `AfterPost` layer, immediate API, camera API incl. 2D rooms, sample + docs.
-- **M3 Rich:** textures (DDS + WIC), meshes, billboards and icons with textures, volumes, retained scenes,
-  `Overlay` layer, simple lighting, debug HUD, dev demo.
+  rings, beacons, labels, paths, immediate API, contexts, camera API incl. 2D rooms (live parity check), anchors
+  from the anchors research note, per-frame build with packet ownership, sample + docs.
+- **M3 Rich:** the `AfterPost` layer (chaining hook, live checks of section 6), textures (DDS/PNG/TGA pure, JPEG/BMP
+  WIC), meshes, billboards and icons with textures, volumes, retained scenes, `Overlay` layer, simple lighting,
+  debug HUD, dev demo.
 - **M4 Proof and polish:** live proof matrix, toggle-diff and pixel-identity harness, leak run, cost budget,
   README with screenshots, CHANGELOG, packaging, review rounds until clean.
 
@@ -426,4 +491,23 @@ spec and the research note. Every finding is applied:
 | 15 | flaky masks | toggle diff, pixel identity, leak run, GPU timestamps (§10) |
 | 16 | M3 overloaded; header claimed approval | text/markers/labels/AfterPost in M2 (§11); header fixed |
 
-Revision 2 goes to a second fresh reviewer before the implementation plan.
+Revision 2 went to a second fresh reviewer (Opus, with Ghidra; "approve with changes"). Every finding is applied:
+
+| # | Finding | Change |
+|---|---|---|
+| R2-1 | flag 0x1000 is the fade channel: disables fades, removed each update, writes the data block, four call sites | AfterPost moves to M3 on a chaining hook of a single-caller post-AA function; drawn on World until then; fade check in the live tests (§2, §3, §5.4, §6, §10, §11) |
+| R2-2 | PostUpdate fires N/0/1 times per frame | one build per rendered frame inside the 0x4000 delegation; PostUpdate only counts ticks; `IsTick`, `TicksSinceLastBuild`, `FrameSeconds` (§2, §4, §4.2) |
+| R2-3 | pool recycles a packet the render thread reads | Free → Building → Queued → Free-by-render-callback; dropped commands reclaimed after the barrier; never recycle Queued (§4.2) |
+| R2-4 | render-thread watchdog would deadlock on the registry mutex | registration on the main thread only; render thread sets a flag (§8) |
+| R2-5 | 2D-room VP applied twice; 2D occlusion unproven | +0x74 snapshot everywhere; 2D occlusion not promised until measured (§2, §5.5) |
+| R2-6 | AfterPost depth with MSAA; viewport | sample-count check with `Always` fallback; explicit viewport; live checks (§6) |
+| R2-7 | VS expansion has no near-plane handling | clip to w ≥ ε in every VS expansion; mirror tests with w ≤ 0 (§7) |
+| R2-8 | WIC has no TGA on Windows; GenerateMips is context-only | pure DDS/PNG/TGA, WIC for JPEG/BMP on an MTA loader thread, CPU mips, IMMUTABLE creation (§7) |
+| R2-9 | `LoadTexture` cannot know its caller | `IDraw3D.CreateContext(owner, modFolder)`; resources and sources hang off the context (§5.1) |
+| R2-10 | anchors rest on unlocated transforms | anchors research note before the resolver; addresses in §2 |
+| R2-11 | minor: Overlay rect without Widerscreen, WorldToScreen space, font coverage, interfaces not implementable, HDAO halos, toggle diff under post-AA, JIT runtime pin, vtable slot test, UAVs and all viewports, empty frames | §5.1 (`OutputRect`, scene-target pixels, no consumer implementations), §5.4 (font coverage), §6 (HDAO), §10 (toggle diff, runtime pin, slot test), §7 (UAVs, viewports), §4.2 (empty frames queue nothing) |
+
+Round 2 also confirmed: device flags 0 (thread-safe device), delegation fn cdecl(data), flag-0x4000 records never
+written at +8, Fahrenheit's `render_imgui` on the render thread inside the Present hook (unchanged on upstream main),
+`PostUpdate` in both alpha12 and main, the `FhModuleHandle` absent-consumer pattern. Under the autonomous goal, the
+two review rounds are the approval gate; revision 3 proceeds to implementation (the plan is updated to match).
