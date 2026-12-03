@@ -1,0 +1,7 @@
+bin/
+obj/
+artifacts/
+private/
+/tools/fxcw/*.exe
+/tools/fxcw/pfx/
+*.dll.bak
