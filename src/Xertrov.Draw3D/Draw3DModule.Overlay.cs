@@ -4,6 +4,7 @@ using Hexa.NET.ImGui;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
 using Xertrov.Draw3D.Game;
+using Xertrov.Draw3D.Maths;
 
 namespace Xertrov.Draw3D;
 
@@ -16,6 +17,7 @@ public sealed unsafe partial class Draw3DModule {
     private FramePacket? _overlay_held;    // render thread: held by the last render callback, not yet given to ImGui
     private FramePacket? _overlay_queued;  // render thread: in this frame's ImGui draw data
     private long _overlay_drawn, _overlay_dropped;
+    private System.Numerics.Vector2 _display;    // render thread: ImGui's display size in this Present (the back buffer)
 
     /// <summary>Holds the packet for this frame's Present (render thread); a packet still held from an earlier frame
     ///     (no Present ran) is let go first.</summary>
@@ -29,7 +31,8 @@ public sealed unsafe partial class Draw3DModule {
     /// <summary>Window size for <see cref="Targets.OutputRect"/>, and the Overlay layer's callback (render thread,
     ///     Present, before ImGui.Render).</summary>
     public override void render_imgui() {
-        Targets.ReportWindow(ImGui.GetIO().DisplaySize);
+        _display = ImGui.GetIO().DisplaySize;
+        Targets.ReportWindow(_display);
         render_hud();
         if (_overlay_queued != null) { _pool.OverlayDone(_overlay_queued); _overlay_queued = null; _overlay_dropped++; }
         FramePacket? p = _overlay_held;
@@ -59,7 +62,9 @@ public sealed unsafe partial class Draw3DModule {
     private void draw_overlay(FramePacket p) {
         if (!_pool.BeginOverlay(p)) { _overlay_dropped++; return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        _backend.DrawOverlay(p, p.Output);
+        // this Present's back buffer, not the main thread's view of the window: after a resize they differ for a frame
+        ScreenRect output = _display.X >= 1 && _display.Y >= 1 ? SnapshotCamera.Letterbox(_display, p.OutputAspect) : p.Output;
+        _backend.DrawOverlay(p, output);
         _overlay_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _overlay_drawn++;
     }

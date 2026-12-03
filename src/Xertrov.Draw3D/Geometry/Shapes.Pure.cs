@@ -22,6 +22,32 @@ internal interface ITriSink {
 internal static class Shapes {
     public const int MIN_SEGMENTS = 12, MAX_SEGMENTS = 96;
 
+    private static readonly Vector2[]?[] _rings = new Vector2[MAX_SEGMENTS + 1][];
+
+    /// <summary>(cos, sin) of <c>MathF.Tau * i / segments</c> for i = 0..segments, cached per segment count (the same
+    ///     float expression as the loops that used to compute it, so the points are unchanged). Empty outside
+    ///     1..<see cref="MAX_SEGMENTS"/>: the caller computes them itself. A race only builds an identical table twice.</summary>
+    internal static ReadOnlySpan<Vector2> Ring(int segments) {
+        if (segments < 1 || segments > MAX_SEGMENTS) { return default; }
+        Vector2[]? ring = _rings[segments];
+        if (ring == null) {
+            ring = new Vector2[segments + 1];
+            for (int i = 0; i <= segments; i++) {
+                float a = MathF.Tau * i / segments;
+                ring[i] = new Vector2(MathF.Cos(a), MathF.Sin(a));
+            }
+            _rings[segments] = ring;
+        }
+        return ring;
+    }
+
+    /// <summary>(cos, sin) of <c>sweep * i / segments</c>, from the cached ring when the sweep is a full turn.</summary>
+    private static Vector2 CosSin(ReadOnlySpan<Vector2> ring, float sweep, int i, int segments) {
+        if (!ring.IsEmpty) { return ring[i]; }
+        float a = sweep * i / segments;
+        return new Vector2(MathF.Cos(a), MathF.Sin(a));
+    }
+
     /// <summary>Segments for a circle of <paramref name="radius"/> world units: about one per 2 units of
     ///     circumference, clamped to 12..96.</summary>
     public static int Segments(float radius) =>
@@ -57,9 +83,10 @@ internal static class Shapes {
         Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
         Vector3 v = Vector3.Cross(n, u);
         Vector3 prev = c + u * r;
+        ReadOnlySpan<Vector2> ring = sweep == MathF.Tau ? Ring(segments) : default;
         for (int i = 1; i <= segments; i++) {
-            float a = sweep * i / segments;
-            Vector3 p = c + (u * MathF.Cos(a) + v * MathF.Sin(a)) * r;
+            Vector2 cs = CosSin(ring, sweep, i, segments);
+            Vector3 p = c + (u * cs.X + v * cs.Y) * r;
             sink.Segment(prev, p);
             prev = p;
         }
@@ -220,18 +247,19 @@ internal static class Shapes {
     public static void Sphere(ITriSink sink, Vector3 c, float r) {
         if (!Finite(c) || !Positive(r)) { return; }
         int lon = Segments(r), lat = Math.Max(6, lon / 2);
+        ReadOnlySpan<Vector2> ring = Ring(lon);   // (cos, sin) of phi = Tau * j / lon
         for (int i = 0; i < lat; i++) {
             float t0 = MathF.PI * i / lat, t1 = MathF.PI * (i + 1) / lat;
+            Vector2 cs0 = new(MathF.Cos(t0), MathF.Sin(t0)), cs1 = new(MathF.Cos(t1), MathF.Sin(t1));
             for (int j = 0; j < lon; j++) {
-                float p0 = MathF.Tau * j / lon, p1 = MathF.Tau * (j + 1) / lon;
-                Vector3 a = Dir(t0, p0), b = Dir(t1, p0), d = Dir(t0, p1), e = Dir(t1, p1);
+                Vector3 a = Dir(cs0, ring[j]), b = Dir(cs1, ring[j]), d = Dir(cs0, ring[j + 1]), e = Dir(cs1, ring[j + 1]);
                 // (b-a)x(e-a) points out for this parametrisation (checked by the winding test)
                 if (i > 0) { SmoothTri(sink, c, r, a, d, b, j, i, lon, lat); }
                 if (i < lat - 1) { SmoothTri(sink, c, r, b, d, e, j, i, lon, lat); }
             }
         }
-        static Vector3 Dir(float theta, float phi) =>
-            new(MathF.Sin(theta) * MathF.Cos(phi), -MathF.Cos(theta), MathF.Sin(theta) * MathF.Sin(phi));
+        // theta and phi as (cos, sin)
+        static Vector3 Dir(Vector2 theta, Vector2 phi) => new(theta.Y * phi.X, -theta.X, theta.Y * phi.Y);
     }
 
     private static void SmoothTri(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d, int j, int i, int lon, int lat) {
@@ -255,14 +283,17 @@ internal static class Shapes {
         Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
         Vector3 v = Vector3.Cross(n, u);
         int segs = Math.Max(3, (int)MathF.Ceiling(Segments(r) * MathF.Abs(sweep) / MathF.Tau));
+        ReadOnlySpan<Vector2> ring = sweep == MathF.Tau ? Ring(segs) : default;
+        Vector2 cs1 = CosSin(ring, sweep, 0, segs);
         for (int i = 0; i < segs; i++) {
-            float a0 = sweep * i / segs, a1 = sweep * (i + 1) / segs;
-            Vector3 p0 = c + (u * MathF.Cos(a0) + v * MathF.Sin(a0)) * r, p1 = c + (u * MathF.Cos(a1) + v * MathF.Sin(a1)) * r;
+            Vector2 cs0 = cs1;
+            cs1 = CosSin(ring, sweep, i + 1, segs);
+            Vector3 p0 = c + (u * cs0.X + v * cs0.Y) * r, p1 = c + (u * cs1.X + v * cs1.Y) * r;
             // front along n: (p0-c)x(p1-c) is along n for a positive sweep
-            if (sweep > 0) { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p0, n, Uv(a0)); sink.Vertex(p1, n, Uv(a1)); }
-            else { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p1, n, Uv(a1)); sink.Vertex(p0, n, Uv(a0)); }
+            if (sweep > 0) { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p0, n, Uv(cs0)); sink.Vertex(p1, n, Uv(cs1)); }
+            else { sink.Vertex(c, n, new(0.5f, 0.5f)); sink.Vertex(p1, n, Uv(cs1)); sink.Vertex(p0, n, Uv(cs0)); }
         }
-        static Vector2 Uv(float a) => new(0.5f + 0.5f * MathF.Cos(a), 0.5f + 0.5f * MathF.Sin(a));
+        static Vector2 Uv(Vector2 cs) => new(0.5f + 0.5f * cs.X, 0.5f + 0.5f * cs.Y);
     }
 
     /// <summary>A closed cylinder along <paramref name="axis"/>.</summary>
@@ -272,9 +303,9 @@ internal static class Shapes {
         Basis(n, out Vector3 u, out Vector3 v);
         Vector3 top = baseCentre + n * height;
         int s = Segments(r);
+        ReadOnlySpan<Vector2> ring = Ring(s);
         for (int i = 0; i < s; i++) {
-            float a0 = MathF.Tau * i / s, a1 = MathF.Tau * (i + 1) / s;
-            Vector3 d0 = u * MathF.Cos(a0) + v * MathF.Sin(a0), d1 = u * MathF.Cos(a1) + v * MathF.Sin(a1);
+            Vector3 d0 = u * ring[i].X + v * ring[i].Y, d1 = u * ring[i + 1].X + v * ring[i + 1].Y;
             Vector3 b0 = baseCentre + d0 * r, b1 = baseCentre + d1 * r, t0 = top + d0 * r, t1 = top + d1 * r;
             // side: the tangent T = d1 - d0 is along n × d, so (b1 - b0) × (t0 - b0) = T × n = d: outward
             sink.Vertex(b0, d0, new((float)i / s, 1)); sink.Vertex(b1, d1, new((float)(i + 1) / s, 1)); sink.Vertex(t0, d0, new((float)i / s, 0));
@@ -292,9 +323,9 @@ internal static class Shapes {
         Vector3 b = apex + n * length;
         float r = length * MathF.Tan(halfAngle);
         int s = Segments(r);
+        ReadOnlySpan<Vector2> ring = Ring(s);
         for (int i = 0; i < s; i++) {
-            float a0 = MathF.Tau * i / s, a1 = MathF.Tau * (i + 1) / s;
-            Vector3 d0 = u * MathF.Cos(a0) + v * MathF.Sin(a0), d1 = u * MathF.Cos(a1) + v * MathF.Sin(a1);
+            Vector3 d0 = u * ring[i].X + v * ring[i].Y, d1 = u * ring[i + 1].X + v * ring[i + 1].Y;
             Vector3 p0 = b + d0 * r, p1 = b + d1 * r;
             Vector3 n0 = Vector3.Normalize(d0 * MathF.Cos(halfAngle) - n * MathF.Sin(halfAngle));
             Vector3 n1 = Vector3.Normalize(d1 * MathF.Cos(halfAngle) - n * MathF.Sin(halfAngle));
@@ -312,11 +343,11 @@ internal static class Shapes {
         Vector3 n = SafeNormal(axis, GameSpace.Up);
         Basis(n, out Vector3 u, out Vector3 v);
         int s = Segments(r), rings = Math.Max(3, s / 4);
+        ReadOnlySpan<Vector2> ring = Ring(s);
         // side
         if (len > 0) {
             for (int i = 0; i < s; i++) {
-                float a0 = MathF.Tau * i / s, a1 = MathF.Tau * (i + 1) / s;
-                Vector3 d0 = u * MathF.Cos(a0) + v * MathF.Sin(a0), d1 = u * MathF.Cos(a1) + v * MathF.Sin(a1);
+                Vector3 d0 = u * ring[i].X + v * ring[i].Y, d1 = u * ring[i + 1].X + v * ring[i + 1].Y;
                 Vector3 b0 = a + d0 * r, b1 = a + d1 * r, t0 = b + d0 * r, t1 = b + d1 * r;
                 sink.Vertex(b0, d0, Vector2.Zero); sink.Vertex(b1, d1, Vector2.Zero); sink.Vertex(t0, d0, Vector2.Zero);
                 sink.Vertex(b1, d1, Vector2.Zero); sink.Vertex(t1, d1, Vector2.Zero); sink.Vertex(t0, d0, Vector2.Zero);
@@ -327,16 +358,18 @@ internal static class Shapes {
     }
 
     private static void Hemisphere(ITriSink sink, Vector3 c, float r, Vector3 n, Vector3 u, Vector3 v, int s, int rings) {
+        ReadOnlySpan<Vector2> ring = Ring(s);   // (cos, sin) of the azimuth Tau * i / s
         for (int k = 0; k < rings; k++) {
             float e0 = MathF.PI / 2 * k / rings, e1 = MathF.PI / 2 * (k + 1) / rings;
+            Vector2 ce0 = new(MathF.Cos(e0), MathF.Sin(e0)), ce1 = new(MathF.Cos(e1), MathF.Sin(e1));
             for (int i = 0; i < s; i++) {
-                float a0 = MathF.Tau * i / s, a1 = MathF.Tau * (i + 1) / s;
-                Vector3 p00 = D(e0, a0), p01 = D(e0, a1), p10 = D(e1, a0), p11 = D(e1, a1);
+                Vector3 p00 = D(ce0, ring[i]), p01 = D(ce0, ring[i + 1]), p10 = D(ce1, ring[i]), p11 = D(ce1, ring[i + 1]);
                 Out(sink, c, r, p00, p10, p01);
                 if (k < rings - 1) { Out(sink, c, r, p01, p10, p11); }
             }
         }
-        Vector3 D(float elev, float az) => (u * MathF.Cos(az) + v * MathF.Sin(az)) * MathF.Cos(elev) + n * MathF.Sin(elev);
+        // elevation and azimuth as (cos, sin)
+        Vector3 D(Vector2 elev, Vector2 az) => (u * az.X + v * az.Y) * elev.X + n * elev.Y;
     }
 
     private static void Out(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d) {

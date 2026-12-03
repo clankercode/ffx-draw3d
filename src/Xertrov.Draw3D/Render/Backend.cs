@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
 using Xertrov.Draw3D.Geometry;
@@ -141,6 +142,7 @@ internal sealed unsafe partial class Backend : IDisposable {
         }
         int n = Batching.Order(p, layer, p.Camera.Eye, new ReadOnlySpan<Vector3>(anchors, p.AnchorCount), _orderBuf, _distBuf);
         StreamKind bound = (StreamKind)255;
+        _set = default;
         for (int k = 0; k < n; k++) {
             ref DrawItem item = ref p.Items[_orderBuf[k]];
             int vbase = item.Key.Stream switch { StreamKind.Lines => lineBase, StreamKind.Quads => quadBase, StreamKind.Triangles => triBase, _ => -1 };
@@ -149,6 +151,16 @@ internal sealed unsafe partial class Backend : IDisposable {
             DrawItemNow(p, ref item, vbase);
         }
     }
+
+    /// <summary>What the last item of this pass set (pixel shader, blend, depth, raster, item constants), so an item
+    ///     with the same state skips those calls: a scene of alternating shapes repeats two or three states.</summary>
+    private struct BoundState {
+        public void* Ps, Blend, Depth, Raster;
+        public ItemConstants Constants;
+        public bool HasConstants;
+    }
+
+    private BoundState _set;
 
     private void BindStream(StreamKind s) {
         Pipelines pp = _pipes!;
@@ -183,11 +195,16 @@ internal sealed unsafe partial class Backend : IDisposable {
             Accent = Unpack(item.Accent),
             Shape = item.Shape,
         };
-        _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
-        _ctx.PSSetShader(pp.Pixel(k.Stream, k.Shader), null, 0);
-        _ctx.OMSetBlendState(pp.Blend(k.Blend), null, 0xFFFFFFFF);
-        _ctx.OMSetDepthStencilState(pp.Depth(k.Depth, k.Pass), 0);
-        _ctx.RSSetState(pp.Raster(k.Cull));
+        if (!_set.HasConstants || !Same(ic, _set.Constants)) {
+            _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
+            _set.Constants = ic;
+            _set.HasConstants = true;
+        }
+        void* ps = pp.Pixel(k.Stream, k.Shader), blend = pp.Blend(k.Blend), depth = pp.Depth(k.Depth, k.Pass), raster = pp.Raster(k.Cull);
+        if (ps != _set.Ps) { _ctx.PSSetShader(ps, null, 0); _set.Ps = ps; }
+        if (blend != _set.Blend) { _ctx.OMSetBlendState(blend, null, 0xFFFFFFFF); _set.Blend = blend; }
+        if (depth != _set.Depth) { _ctx.OMSetDepthStencilState(depth, 0); _set.Depth = depth; }
+        if (raster != _set.Raster) { _ctx.RSSetState(raster); _set.Raster = raster; }
         if (k.Shader == ShaderKind.Text) {
             void* srv = _fontSrv;
             _ctx.PSSetShaderResources(0, 1, &srv);
@@ -207,6 +224,10 @@ internal sealed unsafe partial class Backend : IDisposable {
             left -= batch;
         }
     }
+
+    /// <summary>Bitwise equality of two item constant blocks (NaN-safe, unlike field-wise ==).</summary>
+    private static bool Same(in ItemConstants a, in ItemConstants b) =>
+        MemoryMarshal.AsBytes(new ReadOnlySpan<ItemConstants>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<ItemConstants>(in b)));
 
     private static Vector4 Unpack(uint rgba) =>
         new((rgba & 0xFF) / 255f, ((rgba >> 8) & 0xFF) / 255f, ((rgba >> 16) & 0xFF) / 255f, (rgba >> 24) / 255f);

@@ -8,5 +8,7 @@
     "debug.hud.name": "Debug readout",
     "debug.hud.desc": "Shows draw3d's per-mod draw counts, dropped vertices and timings in a small window.",
     "dev.demo.name": "Demo scene (dev)",
-    "dev.demo.desc": "Draws one of each primitive around the player, for testing. Applies at the next start."
+    "dev.demo.desc": "Draws one of each primitive around the player, for testing. Applies at the next start.",
+    "dev.stress.name": "Stress scene (dev)",
+    "dev.stress.desc": "Draws 10 000 lines and 1 000 shapes around the player every frame, to measure draw3d's cost in the debug readout. Every 5 seconds the lines switch between separate calls and one bulk call. Applies at the next start."
 }

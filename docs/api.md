@@ -326,3 +326,7 @@ until this lands, these calls throw `NotSupportedException`.)
 - A frame holds at most `limits.max_vertices` vertices from all mods together (262 144 by default; 4 per line or
   character, 3 per triangle). Beyond it, further draws are skipped for that frame and counted.
 - Anchors and characters: up to 256 different anchors per frame.
+- Cost: you pay for what you draw, on the game thread while your frame source runs (the debug readout shows it per
+  mod). A single call costs a few tens of nanoseconds on top of its vertices, so for thousands of lines prefer
+  `Polyline` or `Lines(span)` (about three times cheaper per line than separate `Line` calls), and put draws that
+  share a style and an anchor next to each other: they merge into one draw.

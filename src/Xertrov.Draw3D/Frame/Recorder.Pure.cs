@@ -66,6 +66,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private bool _anchored;
     private float _anchor = Pack.NO_ANCHOR;
     private int _texture = -1;
+    private int _anchorHint = -1;   // the last anchor slot AnchorSlot returned (checked against the packet before use)
     private int _start;
     private uint _rgba;
     private float _width;            // + pixels, - world units
@@ -280,10 +281,15 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     }
 
     private float AnchorSlot(Anchor a) {
-        for (int i = 0; i < _p.AnchorCount; i++) { if (_p.Anchors[i] == a) { return i; } }
+        // most draws in a row share an anchor (a scope, or one actor's decorations): try the last slot first; the
+        // check against the packet keeps it right after a rollback or a new packet
+        int hint = _anchorHint;
+        if ((uint)hint < (uint)_p.AnchorCount && _p.Anchors[hint] == a) { return hint; }
+        for (int i = 0; i < _p.AnchorCount; i++) { if (_p.Anchors[i] == a) { _anchorHint = i; return i; } }
         if (_p.AnchorCount >= MAX_ANCHORS) { return Pack.NO_ANCHOR; }
         FramePacket.Grow(ref _p.Anchors, _p.AnchorCount + 1);
         _p.Anchors[_p.AnchorCount] = a;
+        _anchorHint = _p.AnchorCount;
         return _p.AnchorCount++;
     }
 
@@ -304,20 +310,22 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     ///     <paramref name="rgbaB"/> at <paramref name="b"/>.</summary>
     private void Seg(Vector3 a, Vector3 b, float dashA, float dashB, float dashLength, uint rgbaA, uint rgbaB) {
         if (_skip || !Ok(a) || !Ok(b) || a == b || !Room(4)) { return; }
-        FramePacket.Grow(ref _p.Lines, _p.LineCount + 4);
-        Span<LineVert> v = _p.Lines.AsSpan(_p.LineCount, 4);
+        int n = _p.LineCount;
+        FramePacket.Grow(ref _p.Lines, n + 4);
+        // the hot path (10 000 lines a frame): one bounds check, the four corners written in place
+        Span<LineVert> v = _p.Lines.AsSpan(n, 4);
         // the side flips with the end, so both ends agree on which side of the segment a corner is
-        v[0] = Lv(a, b, +1, dashA, dashLength, rgbaA);
-        v[1] = Lv(a, b, -1, dashA, dashLength, rgbaA);
-        v[2] = Lv(b, a, -1, dashB, dashLength, rgbaB);
-        v[3] = Lv(b, a, +1, dashB, dashLength, rgbaB);
-        _p.LineCount += 4;
+        Lv(ref v[0], a, b, +1, dashA, dashLength, rgbaA);
+        Lv(ref v[1], a, b, -1, dashA, dashLength, rgbaA);
+        Lv(ref v[2], b, a, -1, dashB, dashLength, rgbaB);
+        Lv(ref v[3], b, a, +1, dashB, dashLength, rgbaB);
+        _p.LineCount = n + 4;
     }
 
-    private LineVert Lv(Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) => new() {
-        P = p, Other = other, Side = side, Width = _width, Rgba = rgba, DepthBias = _bias, Anchor = _anchor,
-        Dash = new Vector2(dash, dashLength),
-    };
+    private void Lv(ref LineVert v, Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) {
+        v.P = p; v.Other = other; v.Side = side; v.Width = _width; v.Rgba = rgba; v.DepthBias = _bias; v.Anchor = _anchor;
+        v.Dash = new Vector2(dash, dashLength);
+    }
 
     void ITriSink.Vertex(Vector3 p, Vector3 n, Vector2 uv) {
         if (_skip) { return; }

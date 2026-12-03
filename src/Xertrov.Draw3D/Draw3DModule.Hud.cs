@@ -38,7 +38,7 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted($"{h.Status}{(h.Reason != null ? $": {h.Reason}" : "")}  {h.Kind}  frame {h.Frame}  cuts {h.Cuts}");
         ImGui.TextUnformatted($"items {h.Items}  vertices {h.Vertices}  draws {_backend.LastDraws}  anchors {h.Anchors}");
         ImGui.TextUnformatted($"dropped {h.Dropped}  rejected {h.Rejected}  faults {h.Faults}");
-        ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn}/{h.OverlayDropped} dropped");
+        ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn} drawn, {h.OverlayDropped} superseded");
         ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + overlay {_overlay_us:0} us (render thread)");
         ImGui.Separator();
         foreach (SourceStats s in h.Sources) {

@@ -217,6 +217,25 @@ public unsafe class GameGlueTests {
     }
 
     [Fact]
+    public void a_stale_window_explains_the_widerscreen_resize_offset() {
+        // the Widerscreen check (notes draw3d-widerscreen-check): after 5120x1440 -> 1080x1440 the overlay was 2020 px
+        // right of its anchor. Letterboxing the new 3:4 picture into the old window gives exactly that offset; the
+        // Overlay layer therefore letterboxes into the size of the back buffer it draws to (draw_overlay)
+        const float tall = 1080f / 1440f;
+        ScreenRect stale = SnapshotCamera.Letterbox(new Vector2(5120, 1440), tall);
+        ScreenRect fresh = SnapshotCamera.Letterbox(new Vector2(1080, 1440), tall);
+        Assert.Equal(2020f, stale.X - fresh.X, 2);
+        Assert.Equal(new ScreenRect { Width = 1080, Height = 1440 }, fresh);
+    }
+
+    [Fact]
+    public void the_overlay_letterboxes_at_present() {
+        // source scan: draw_overlay must not use the main thread's rectangle while ImGui reports a display size
+        string src = File.ReadAllText(Path.Combine(ApiDocsSnippetTests.Repo(), "src", "Xertrov.Draw3D", "Draw3DModule.Overlay.cs"));
+        Assert.Contains("SnapshotCamera.Letterbox(_display, p.OutputAspect)", src);
+    }
+
+    [Fact]
     public void snapshot_camera_projects_like_camera_math() {
         Matrix4x4 gameVp = CameraMathTests.GameVp(new Vector3(0, -20, -50), new Vector3(0, -5, 40));
         CameraSnapshot s = CameraSnapshot.From(gameVp, new Vector2(1920, 1080), SceneKind.Field3D, 7, 1, 2000, 0.87f, 16f / 9f);

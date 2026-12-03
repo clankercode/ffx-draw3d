@@ -54,3 +54,12 @@ change.
   anchors, dropped/rejected draws and faults, the packet pool and the Overlay layer, and one line per frame source and
   retained scene with its build time.
 - The debug readout shows the frame's costs: build time on the game thread, draw and overlay time on the render thread.
+- Faster drawing: circles, discs, spheres, cylinders, cones and capsules reuse cached sine and cosine tables (the same
+  points as before), line segments are written in place, repeated anchors are found at once, and the render thread
+  skips state and constant updates an item shares with the one before it. The stress case (10 000 separate lines and
+  1 000 shapes) records in about half the time.
+- `dev.stress` (dev setting): the design's cost case, 10 000 lines and 1 000 shapes around the player, alternating
+  every 5 seconds between separate `Line` calls and one `Lines(span)` call, for the debug readout's timings.
+- Fixed: after a window resize, the Overlay layer could be placed for the old window size for a frame (off to the
+  side, or off the screen); it now fits the picture into the back buffer it draws to. The readout's overlay counter
+  says "superseded" for packets a newer frame replaced before a Present (not a loss).

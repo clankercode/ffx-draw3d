@@ -44,6 +44,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private readonly CameraCuts _cuts = new();   // R9: IDraw3DCamera.CutIndex (main thread)
     private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
     private double _last_frame_s;
+    private float _output_aspect;   // main thread: G_OUTPUT_ASPECT read with the last camera
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
     private int _last_items, _last_vertices;
     private double _last_stats_s;
@@ -92,6 +93,11 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             _demo = CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
             _demo.AddFrameSource(DemoScene.Draw, int.MaxValue);
             _logger.Info("dev.demo: demo scene on");
+        }
+        if (_settings?.dev_stress.get() == true) {
+            _demo ??= CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
+            _demo.AddFrameSource(StressScene.Draw, int.MaxValue - 1);
+            _logger.Info($"dev.stress: {StressScene.LINES} lines and {StressScene.SHAPES} shapes every frame");
         }
         if (!_enabled) {
             _status = Draw3DStatus.Disabled;
@@ -177,7 +183,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         float focus = s.IsValid && kind != SceneKind.Battle && TryResolve(Anchor.Player(), out Vector3 player)
             ? Vector3.Distance(s.Eye, player) : 0f;
         s = s with { CutIndex = _cuts.Update(s, focus) };
-        return new SnapshotCamera(s, Targets.OutputRect(*(float*)(b + GameAddresses.G_OUTPUT_ASPECT)));
+        float outputAspect = *(float*)(b + GameAddresses.G_OUTPUT_ASPECT);
+        _output_aspect = outputAspect;
+        return new SnapshotCamera(s, Targets.OutputRect(outputAspect));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -190,6 +198,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         FramePacket p = _pool.Rent();
         p.Camera = cam.Snapshot;
         p.Output = cam.OutputRect;
+        p.OutputAspect = _output_aspect;
         p.Time = (float)(now % 3600.0);
         p.Update = f;
         _builder.Timing = _hud_on;
@@ -305,7 +314,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         public readonly FhSettingNumber<int> max_vertices = new("limits.max_vertices", RecorderLimits.Default.MaxVertices, 4096, 4_194_304, 4096);
         public readonly FhSettingToggle debug_hud = new("debug.hud", false);
         public readonly FhSettingToggle dev_demo = new("dev.demo", false);
+        public readonly FhSettingToggle dev_stress = new("dev.stress", false);
 
-        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo];
+        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo, dev_stress];
     }
 }

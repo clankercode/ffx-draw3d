@@ -130,9 +130,12 @@ internal sealed class FramePacket {
     public int Rejected;
     /// <summary>The camera of the frame it was built for (main thread, in the delegation).</summary>
     public Maths.CameraSnapshot Camera;
-    /// <summary>Where the 3D picture is in the game window (window pixels) for that camera: the Overlay layer draws
-    ///     into it.</summary>
+    /// <summary>Where the 3D picture is in the game window (window pixels) for that camera, as the main thread saw it
+    ///     (what <see cref="Api.IDraw3DCamera.OutputRect"/> told the sources).</summary>
     public ScreenRect Output;
+    /// <summary>The picture's aspect (<c>G_OUTPUT_ASPECT</c>): the Overlay layer letterboxes it into the back buffer
+    ///     it draws to at Present, so a resize between the build and the Present cannot misplace it.</summary>
+    public float OutputAspect;
     /// <summary>Resolved anchor positions for this frame (xyz game space, w = 1 valid / 0 absent), one per
     ///     <see cref="Anchors"/> entry; filled in the delegation after the build.</summary>
     public Vector4[] AnchorPositions = new Vector4[Recorder.MAX_ANCHORS];

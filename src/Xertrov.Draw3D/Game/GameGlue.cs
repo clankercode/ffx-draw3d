@@ -74,7 +74,9 @@ internal static unsafe class Targets {
     }
 
     /// <summary>The output rectangle in window pixels: the picture of <paramref name="outputAspect"/> centred in the
-    ///     window (the last size ImGui reported; the 3D target's size until the first report).</summary>
+    ///     window (the last size ImGui reported; the 3D target's size until the first report). The window size comes
+    ///     from the previous Present, so for one frame after a resize it is the old one; the Overlay layer letterboxes
+    ///     again at Present (Draw3DModule.draw_overlay) and is never misplaced by it.</summary>
     public static ScreenRect OutputRect(float outputAspect) =>
         SnapshotCamera.Letterbox(_lastWindow.X >= 1 ? _lastWindow : _lastTarget, outputAspect);
 }
