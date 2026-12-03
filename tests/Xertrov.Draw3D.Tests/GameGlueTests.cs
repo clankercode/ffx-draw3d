@@ -52,6 +52,69 @@ public unsafe class GameGlueTests {
         Assert.Equal(new Vector3(1, 2, 3), p);
     }
 
+    /// <summary>Lays out a drawn instance the way the game does (live, room 123): actor +0x830 -> list {count, array},
+    ///     array[0] -> mesh, mesh +4 -> a 3x4 world block whose floats 8..10 are the translation with x negated.</summary>
+    private static void DrawnMesh(FakeMemory mem, nint actor, Vector3 drawn, uint count = 1, int skip = 0) {
+        nint list = actor + 0x10000, array = list + 0x100, mesh = list + 0x200, world = list + 0x300;
+        mem.Pointers[actor + GameAddresses.ACTOR_INSTANCES] = list;
+        mem.Pointers[list] = (nint)count;
+        mem.Pointers[list + 4] = array;
+        mem.Pointers[array] = mesh;
+        mem.Pointers[mesh + GameAddresses.MESH_WORLD] = world;
+        mem.Vectors[world + GameAddresses.WORLD_TRANSLATION] = new Vector3(-drawn.X, drawn.Y, drawn.Z);
+        _ = skip;
+    }
+
+    [Fact]
+    public void anchors_follow_the_drawn_instance_between_ticks() {
+        // live (instance 27, room 123, fixed 60 fps): walking, the drawn mesh trails the root by half a step; at rest
+        // the three agree. The drawn instance is where the model is on screen.
+        var mem = new FakeMemory();
+        const nint ACTOR = 0x5000;
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_POS] = new Vector3(-459.91f, 0, 33.59f);
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = new Vector3(-459.91f, 0, 31.70f);
+        mem.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        DrawnMesh(mem, ACTOR, new Vector3(-459.91f, 0, 27.65f));
+        var t = new ActorTables(ACTOR, 0, 0, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(new Vector3(-459.91f, 0, 27.65f), p);
+    }
+
+    [Fact]
+    public void drawn_instance_falls_back_to_the_root_when_unusable() {
+        var mem = new FakeMemory();
+        const nint ACTOR = 0x5000;
+        Vector3 root = new(10, -2, 30);
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+        mem.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        var t = new ActorTables(ACTOR, 0, 0, 0, false);
+        // no instance list
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(root, p);
+        // an empty list, a list with a silly count, a non-finite translation, a translation far from the root
+        foreach (Action<FakeMemory> bad in new Action<FakeMemory>[] {
+            m => DrawnMesh(m, ACTOR, new Vector3(11, -2, 30), count: 0),
+            m => DrawnMesh(m, ACTOR, new Vector3(11, -2, 30), count: 100000),
+            m => DrawnMesh(m, ACTOR, new Vector3(float.NaN, 0, 0)),
+            m => DrawnMesh(m, ACTOR, root + new Vector3(40, 0, 0)),         // too far for interpolation lag
+            m => DrawnMesh(m, ACTOR, root + GameSpace.Up * 15),             // a model part (a head mesh first)
+        }) {
+            var m = new FakeMemory();
+            m.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+            m.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+            bad(m);
+            Assert.True(AnchorResolver.Resolve(m, t, Anchor.Player(), out p));
+            Assert.Equal(root, p);
+        }
+        // the high bit of the count is a flag, not part of the count
+        var f = new FakeMemory();
+        f.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+        f.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        DrawnMesh(f, ACTOR, new Vector3(11, -2, 30), count: 0x80000001);
+        Assert.True(AnchorResolver.Resolve(f, t, Anchor.Player(), out p));
+        Assert.Equal(new Vector3(11, -2, 30), p);
+    }
+
     [Fact]
     public void actor_at_resolves_a_slot_pointer_inside_the_array_and_in_use() {
         var mem = new FakeMemory();

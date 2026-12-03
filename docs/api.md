@@ -136,9 +136,9 @@ An `Anchor` is a position that follows something in the game, resolved every ren
 | `Anchor.At(position)` | a fixed point |
 
 When an anchor's target is absent (no player in a menu, an empty slot), every draw using it is skipped for that frame.
-Positions are the character's root (its feet for most models); flying and swimming enemies hover above it. Under a
-frame-rate unlocker anchors currently move at the game's tick rate (30 updates a second); following the
-interpolated model between ticks is planned, with no API change.
+Positions are where the character's model is drawn (its root: the feet for most models; flying and swimming enemies
+hover above it). Under a frame-rate unlocker anchors follow the interpolated model between the game's ticks, so
+markers stay glued to a running character at 60 fps and above.
 
 Calls that take an `Anchor` (marker, ring, beacon, billboard, icon, point, text, label) follow it. For anything
 else, an **anchor scope** makes positions relative: between `PushAnchor(anchor)` and `PopAnchor()`, every position

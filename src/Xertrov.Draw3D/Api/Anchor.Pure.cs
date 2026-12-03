@@ -3,9 +3,9 @@ using System.Numerics;
 namespace Xertrov.Draw3D.Api;
 
 /// <summary>A position that follows something in the game: the player, a field actor, a battle party member or
-///     enemy, or a fixed point. draw3d resolves it every rendered frame from the character's root transform (the one
-///     the game draws the model with). Under a frame-rate unlocker it currently moves at the game's tick rate;
-///     following the interpolated model between ticks is planned, with no API change. When the target does not
+///     enemy, or a fixed point. draw3d resolves it every rendered frame from where the game draws the character's
+///     model (its drawn instance; under a frame-rate unlocker that is interpolated between ticks, so the anchor moves
+///     with the model at any frame rate). When the target does not
 ///     exist (no player in a menu, an empty slot) the draws using the anchor are skipped for that frame.</summary>
 public readonly record struct Anchor {
     /// <summary>What the anchor follows.</summary>
