@@ -12,6 +12,11 @@ public class InteropTests {
     /// <summary>The vtable order from the Windows SDK headers (mingw-w64 d3d11.h / d3d11_1.h, IDL-generated). Every
     ///     slot draw3d calls is listed here by hand; a change to <see cref="Slots"/> must match this table.</summary>
     private static readonly Dictionary<string, string[]> SdkOrder = new() {
+        ["IWICImagingFactory"] = ["QueryInterface", "AddRef", "Release", "CreateDecoderFromFilename", "CreateDecoderFromStream",
+            "CreateDecoderFromFileHandle", "CreateComponentInfo", "CreateDecoder", "CreateEncoder", "CreatePalette", "CreateFormatConverter"],
+        ["IWICBitmapDecoder"] = ["QueryInterface", "AddRef", "Release", "QueryCapability", "Initialize", "GetContainerFormat",
+            "GetDecoderInfo", "CopyPalette", "GetMetadataQueryReader", "GetPreview", "GetColorContexts", "GetThumbnail", "GetFrameCount", "GetFrame"],
+        ["IWICFormatConverter"] = ["QueryInterface", "AddRef", "Release", "GetSize", "GetPixelFormat", "GetResolution", "CopyPalette", "CopyPixels", "Initialize"],
         ["IUnknown"] = ["QueryInterface", "AddRef", "Release"],
         ["ID3D11DeviceChild"] = ["QueryInterface", "AddRef", "Release", "GetDevice", "GetPrivateData", "SetPrivateData", "SetPrivateDataInterface"],
         ["ID3D11View"] = ["QueryInterface", "AddRef", "Release", "GetDevice", "GetPrivateData", "SetPrivateData", "SetPrivateDataInterface", "GetResource"],

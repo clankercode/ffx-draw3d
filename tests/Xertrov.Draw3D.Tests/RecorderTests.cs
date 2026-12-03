@@ -383,6 +383,7 @@ public class RecorderTests {
     [Fact]
     public void explicit_layer_overrides_the_text_default() {
         (Recorder r, FramePacket p) = New();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, new FakeIds(), 0);
         r.PushStyle(new DrawStyle { Layer = Layer.Overlay });
         r.Line(A, B);
         Assert.Equal(Layer.Overlay, p.Items[0].Key.Layer);

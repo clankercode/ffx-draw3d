@@ -11,7 +11,7 @@ internal sealed unsafe class Pipelines : IDisposable {
     public void* VsLine, VsQuad, VsMesh;
     public void* PsLine, PsQuadColor, PsQuadTex, PsPoint, PsText, PsPlate, PsMeshColor, PsMeshTex, PsMeshLit, PsMeshLitTex;
     public void* LayoutLine, LayoutQuad, LayoutMesh;
-    public void* SamplerLinear;
+    public void* SamplerLinear, SamplerPoint, SamplerWrap, SamplerPointWrap;
     private readonly void*[] _depth = new void*[8];       // (DepthMode, pass) -> state
     private readonly void*[] _blend = new void*[4];       // BlendMode -> state
     private readonly void*[] _raster = new void*[3];      // CullMode -> state
@@ -58,7 +58,10 @@ internal sealed unsafe class Pipelines : IDisposable {
             _blend[m] = BlendState(d, (BlendMode)m);
         }
         for (int c = 0; c < 3; c++) { _raster[c] = RasterState(d, (CullMode)c); }
-        SamplerLinear = Sampler(d);
+        SamplerLinear = Sampler(d, false, false);
+        SamplerPoint = Sampler(d, true, false);
+        SamplerWrap = Sampler(d, false, true);
+        SamplerPointWrap = Sampler(d, true, true);
     }
 
     public void* Depth(DepthMode mode, DepthPass pass) => _depth[(int)mode * 2 + (int)pass];
@@ -125,10 +128,14 @@ internal sealed unsafe class Pipelines : IDisposable {
         return d.CreateRasterizerState(&desc, "raster state");
     }
 
-    private static void* Sampler(Device d) {
+    public void* TextureSampler(TextureOptions options) => options.Wrap
+        ? (options.PointFilter ? SamplerPointWrap : SamplerWrap) : (options.PointFilter ? SamplerPoint : SamplerLinear);
+
+    private static void* Sampler(Device d, bool point, bool wrap) {
+        uint address = wrap ? D3D.TEXTURE_ADDRESS_WRAP : D3D.TEXTURE_ADDRESS_CLAMP;
         D3D11_SAMPLER_DESC desc = new() {
-            Filter = D3D.FILTER_MIN_MAG_MIP_LINEAR, AddressU = D3D.TEXTURE_ADDRESS_CLAMP, AddressV = D3D.TEXTURE_ADDRESS_CLAMP,
-            AddressW = D3D.TEXTURE_ADDRESS_CLAMP, MaxAnisotropy = 1, ComparisonFunc = D3D.COMPARISON_NEVER, MinLOD = 0, MaxLOD = float.MaxValue,
+            Filter = point ? D3D.FILTER_MIN_MAG_MIP_POINT : D3D.FILTER_MIN_MAG_MIP_LINEAR, AddressU = address, AddressV = address,
+            AddressW = address, MaxAnisotropy = 1, ComparisonFunc = D3D.COMPARISON_NEVER, MinLOD = 0, MaxLOD = float.MaxValue,
         };
         return d.CreateSamplerState(&desc, "sampler");
     }
@@ -139,7 +146,7 @@ internal sealed unsafe class Pipelines : IDisposable {
         Com.Clear(ref PsText); Com.Clear(ref PsPlate); Com.Clear(ref PsMeshColor); Com.Clear(ref PsMeshTex);
         Com.Clear(ref PsMeshLit); Com.Clear(ref PsMeshLitTex);
         Com.Clear(ref LayoutLine); Com.Clear(ref LayoutQuad); Com.Clear(ref LayoutMesh);
-        Com.Clear(ref SamplerLinear);
+        Com.Clear(ref SamplerLinear); Com.Clear(ref SamplerPoint); Com.Clear(ref SamplerWrap); Com.Clear(ref SamplerPointWrap);
         for (int i = 0; i < _depth.Length; i++) { Com.Release(_depth[i]); _depth[i] = null; }
         for (int i = 0; i < _blend.Length; i++) { Com.Release(_blend[i]); _blend[i] = null; }
         for (int i = 0; i < _raster.Length; i++) { Com.Release(_raster[i]); _raster[i] = null; }

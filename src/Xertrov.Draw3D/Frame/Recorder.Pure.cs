@@ -1,3 +1,4 @@
+using Xertrov.Draw3D.Render;
 using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Geometry;
@@ -188,6 +189,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _width = s.Size == SizeMode.World ? -t : t;
         _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? Api.Draw3D.GroundDepthBias : 0f);
         _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
+        if (s.Texture != null && shader != ShaderKind.Text && stream != StreamKind.Lines && _texture < 0) { _skip = true; }
         _param = 0;
         _flags = ItemFlags.None;
         _triPhase = 0;
@@ -635,11 +637,21 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     }
 
     public void Mesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
-        int id = mesh == null || !Finite(transform) ? -1 : _ids?.MeshId(_p, mesh) ?? -1;
-        if (id < 0) { Reject(); return; }
+        if (mesh is MeshHandle { Topology: MeshTopology.Lines }) { WireMesh(mesh, transform, style); return; }
+        if (mesh == null || !Finite(transform)) { Reject(); return; }
         BeginItem(style, StreamKind.Mesh, ShaderKind.Color, false, false, null);
+        if (_skip) { return; }
+        int id = _ids?.MeshId(_p, mesh) ?? -1;
+        if (id < 0) { Reject(); return; }
         Matrix4x4 world = transform * _transform;
-        Add(_key, 0, 0, id, world, world.Translation, Color4.White);
+        world.Translation = X(transform.Translation);
+        Color4 tint = style.Color ?? Color4.White;
+        _param = BitConverter.SingleToUInt32Bits(_bias);
+        if (_key.Depth == DepthMode.XRay) {
+            PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
+            Add(hidden, 0, 0, id, world, world.Translation, Color4.Rgba(tint.R, tint.G, tint.B, tint.A * _xrayAlpha));
+        }
+        Add(_key, 0, 0, id, world, world.Translation, tint);
     }
 
     // ---------------- markers and indicators ----------------

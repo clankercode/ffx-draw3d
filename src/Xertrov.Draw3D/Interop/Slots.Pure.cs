@@ -5,6 +5,8 @@ namespace Xertrov.Draw3D.Interop;
 ///     every number next to its method name, so a review can diff them against the headers.</summary>
 internal static class Slots {
     // IUnknown
+    public const int WicDecoderFromFilename = 3, WicFormatConverter = 10, WicFrame = 13,
+        WicSize = 3, WicCopyPixels = 7, WicConvertInitialize = 8;
     public const int QueryInterface = 0, AddRef = 1, Release = 2;
 
     // ID3D11DeviceChild
@@ -39,6 +41,10 @@ internal static class Slots {
 
     /// <summary>Every slot above with its interface and method name (the pinned table the test checks).</summary>
     public static readonly (string Interface, string Method, int Slot)[] All = [
+        ("IWICImagingFactory", "CreateDecoderFromFilename", WicDecoderFromFilename),
+        ("IWICImagingFactory", "CreateFormatConverter", WicFormatConverter), ("IWICBitmapDecoder", "GetFrame", WicFrame),
+        ("IWICFormatConverter", "GetSize", WicSize), ("IWICFormatConverter", "CopyPixels", WicCopyPixels),
+        ("IWICFormatConverter", "Initialize", WicConvertInitialize),
         ("IUnknown", "QueryInterface", QueryInterface), ("IUnknown", "AddRef", AddRef), ("IUnknown", "Release", Release),
         ("ID3D11DeviceChild", "GetDevice", GetDevice),
         ("ID3D11Device", "CreateBuffer", CreateBuffer), ("ID3D11Device", "CreateTexture2D", CreateTexture2D),

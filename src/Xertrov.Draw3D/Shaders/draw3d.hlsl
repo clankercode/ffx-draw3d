@@ -212,7 +212,15 @@ QuadOut vs_quad(QuadIn i) {
 
 float4 ps_quad_color(QuadOut i) : SV_Target0 { return i.rgba; }
 
-float4 ps_quad_tex(QuadOut i) : SV_Target0 { return Tex.Sample(Smp, i.uv) * i.rgba; }
+float4 sample_colour(float2 uv, float4 colour) {
+    float4 t = Tex.Sample(Smp, uv);
+    if (Extra.w < 0) { t.rgb = t.a > 0 ? saturate(t.rgb / t.a) : 0; }
+    if (Extra.w == 1) { t.rgb *= t.a; }
+    if (Extra.w > 0) { t.rgb *= colour.a; }
+    return t * colour;
+}
+
+float4 ps_quad_tex(QuadOut i) : SV_Target0 { return sample_colour(i.uv, i.rgba); }
 
 float4 ps_point(QuadOut i) : SV_Target0 {
     float2 d = i.uv * 2.0 - 1.0;
@@ -268,14 +276,15 @@ struct MeshOut {
 MeshOut vs_mesh(MeshIn i) {
     MeshOut o;
     float3 wp = mul(float4(i.p, 1), World).xyz;
-    wp = anchored(wp, i.slot);
+    float slot = Extra.z < 0 ? Extra.y : i.slot;
+    wp = anchored(wp, slot);
     float4 p = mul(float4(wp, 1), VP);
     o.rgba = unpack_tint(i.rgba);
     o.rgba.a *= pulse_alpha(Pulse);
     o.uv = i.uv;
     o.n = mul(float4(i.n, 0), World).xyz;
     o.w = wp;
-    o.pos = anchor_valid(i.slot) < 0.5 ? cull_vertex() : bias(p, i.dbias);
+    o.pos = anchor_valid(slot) < 0.5 ? cull_vertex() : bias(p, i.dbias + (Extra.z < 0 ? Extra.x : 0));
     return o;
 }
 
@@ -290,11 +299,11 @@ float shade(float3 n, float3 wp) {
 
 float4 ps_mesh_color(MeshOut i) : SV_Target0 { return i.rgba; }
 
-float4 ps_mesh_tex(MeshOut i) : SV_Target0 { return Tex.Sample(Smp, i.uv) * i.rgba; }
+float4 ps_mesh_tex(MeshOut i) : SV_Target0 { return sample_colour(i.uv, i.rgba); }
 
 float4 ps_mesh_lit(MeshOut i) : SV_Target0 { return float4(i.rgba.rgb * shade(i.n, i.w), i.rgba.a); }
 
 float4 ps_mesh_lit_tex(MeshOut i) : SV_Target0 {
-    float4 t = Tex.Sample(Smp, i.uv) * i.rgba;
+    float4 t = sample_colour(i.uv, i.rgba);
     return float4(t.rgb * shade(i.n, i.w), t.a);
 }

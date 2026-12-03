@@ -65,7 +65,7 @@ internal sealed class PacketPool {
 
     /// <summary>The packet was built but not queued (empty, or the queue call failed).</summary>
     public void Unused(FramePacket p) {
-        lock (_lock) { Find(p).State = PacketState.Free; }
+        lock (_lock) { p.ReleaseResources(); Find(p).State = PacketState.Free; }
     }
 
     /// <summary>The render callback finished with the packet (render thread).</summary>
@@ -74,6 +74,7 @@ internal sealed class PacketPool {
             foreach (Slot s in _slots) {
                 if (!ReferenceEquals(s.Packet, p)) { continue; }
                 if (s.State != PacketState.Queued) { break; }
+                s.Packet.ReleaseResources();
                 s.State = PacketState.Free;
                 return;
             }
@@ -86,6 +87,7 @@ internal sealed class PacketPool {
         lock (_lock) {
             foreach (Slot s in _slots) {
                 if (s.State == PacketState.Queued && frame - s.QueuedFrame >= STALE_FRAMES) {
+                    s.Packet.ReleaseResources();
                     s.State = PacketState.Free;
                     Reclaimed++;
                 }

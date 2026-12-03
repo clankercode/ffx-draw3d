@@ -1,3 +1,4 @@
+using Xertrov.Draw3D.Render;
 using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Geometry;
@@ -164,10 +165,20 @@ internal sealed class FrameBuilder {
         }
 
         public IDraw3DTexture LoadTexture(string path) => LoadTexture(path, default);
-        public IDraw3DTexture LoadTexture(string path, TextureOptions options) =>
-            throw new NotSupportedException("textures arrive in M3");
-        public IDraw3DTexture CreateTexture(TextureData data) => throw new NotSupportedException("textures arrive in M3");
-        public IDraw3DMesh CreateMesh(MeshData data) => throw new NotSupportedException("meshes arrive in M3");
+        private IResourceFactory Factory => (IResourceFactory?)builder.Resources ?? throw new InvalidOperationException("resource loader unavailable");
+        public IDraw3DTexture LoadTexture(string path, TextureOptions options) => OwnResource(() => Factory.LoadTexture(Owner, ModFolder, path, options));
+        public IDraw3DTexture CreateTexture(TextureData data) => OwnResource(() => Factory.CreateTexture(Owner, data));
+        public IDraw3DMesh CreateMesh(MeshData data) => OwnResource(() => Factory.CreateMesh(Owner, data));
+
+        private T OwnResource<T>(Func<T> create) where T : class, IDisposable {
+            lock (_owned) {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _owned.RemoveAll(static d => d is ResourceHandle { Disposed: true });
+                T resource = create();
+                _owned.Add(resource);
+                return resource;
+            }
+        }
 
         private void Own(IDisposable d) {
             lock (_owned) {
@@ -200,6 +211,7 @@ internal sealed class FrameBuilder {
         private volatile bool _visible = true;
         private bool _dirty;
         public SceneEntry Entry { get; }
+        public IResourceIds? Resources => _context.Builder.Resources;
 
         public Scene(Context context) {
             _context = context;
@@ -283,9 +295,9 @@ internal sealed class FrameBuilder {
 
         public void Rebuild(Action<IDraw3DFrame> build) {
             ArgumentNullException.ThrowIfNull(build);
-            var packet = new FramePacket();
+            var packet = new FramePacket { Retained = true };
             var r = new Recorder();
-            r.Begin(packet, Recorder.NullCamera.Instance, default, RecorderLimits.Default, null, 0);
+            r.Begin(packet, Recorder.NullCamera.Instance, default, RecorderLimits.Default, _scene?.Resources, 0);
             build(r);
             lock (_lock) {
                 ObjectDisposedException.ThrowIf(_disposed, this);
@@ -313,7 +325,6 @@ internal sealed class FrameBuilder {
             }
             bool identity = t.IsIdentity;
             int lineBase = target.LineCount / 4, quadBase = target.QuadCount / 4, triBase = target.TriCount;
-            int texBase = target.Textures.Count, meshBase = target.Meshes.Count;
             Span<int> anchorMap = src.AnchorCount <= 64 ? stackalloc int[src.AnchorCount] : new int[src.AnchorCount];
             int anchorsBefore = target.AnchorCount;
             for (int i = 0; i < src.AnchorCount; i++) {
@@ -349,16 +360,22 @@ internal sealed class FrameBuilder {
                 v.Anchor = anchored ? anchorMap[(int)v.Anchor] : v.Anchor;
                 target.Tris[target.TriCount++] = v;
             }
-            target.Textures.AddRange(src.Textures);
-            target.Meshes.AddRange(src.Meshes);
             FramePacket.Grow(ref target.Items, target.ItemCount + src.ItemCount);
             for (int i = 0; i < src.ItemCount; i++) {
                 DrawItem item = src.Items[i];
                 item.First += item.Key.Stream switch {
                     StreamKind.Lines => lineBase, StreamKind.Quads => quadBase, StreamKind.Triangles => triBase, _ => 0,
                 };
-                if (item.Texture >= 0) { item.Texture += texBase; }
-                if (item.Mesh >= 0) { item.Mesh += meshBase; item.Transform *= t; }
+                IResourceIds? ids = _scene?.Resources;
+                if (item.Texture >= 0) {
+                    item.Texture = ids?.TextureId(target, src.Textures[item.Texture] as IDraw3DTexture) ?? -1;
+                    if (item.Texture < 0) { continue; }
+                }
+                if (item.Mesh >= 0) {
+                    item.Mesh = ids?.MeshId(target, (IDraw3DMesh)src.Meshes[item.Mesh]) ?? -1;
+                    if (item.Mesh < 0) { continue; }
+                    item.Transform *= t;
+                }
                 bool anchored = item.Anchor >= 0;
                 item.Anchor = anchored ? anchorMap[item.Anchor] : -1;
                 if (!identity) {

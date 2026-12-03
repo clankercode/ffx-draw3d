@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Xertrov.Draw3D.Api;
 
 /// <summary>A texture draw3d owns on the GPU. Loading happens in the background: until <see cref="IsReady"/> draws
-///     using it show the style's colour only. Dispose it when done; draws already recorded keep it alive until
+///     using it are skipped. Dispose it when done; draws already recorded keep it alive until
 ///     they are drawn.</summary>
 public interface IDraw3DTexture : IDisposable {
     /// <summary>Width in pixels (0 until known).</summary>
