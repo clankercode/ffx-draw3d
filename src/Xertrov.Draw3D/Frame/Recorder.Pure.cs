@@ -337,7 +337,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         Lv(ref v[3], b, a, +1, dashB, dashLength, rgbaB);
     }
 
-    // Empty edges means adjacent points; otherwise draw pairs of point indices (a box).
+    // Empty edges means adjacent points; otherwise draw pairs of point indices (a box). Transforms `points` in place:
+    // callers pass a scratch span.
     private void ShapeLines(Span<Vector3> points, ReadOnlySpan<byte> edges = default) {
         int segments = edges.IsEmpty ? points.Length - 1 : edges.Length / 2;
         int capacity = Math.Min(segments, RemainingVertices() / 4);
@@ -738,7 +739,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         MeshVert next = DiscVertex(middle, centre, radius, u, v, ring[0]);
         for (int i = 0; i < output.Length; i += 3) {
             MeshVert last = next;
-            next = DiscVertex(middle, centre, radius, u, v, ring[i / 3 + 1]);
+            next = DiscVertex(middle, centre, radius, u, v, ring[i / 3 + 1]);   // triangle i/3 spans rim points i/3 and i/3+1
             output[i] = middle;
             output[i + 1] = last;
             output[i + 2] = next;

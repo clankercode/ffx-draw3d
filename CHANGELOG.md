@@ -24,7 +24,7 @@ change.
 - The sample mod `xertrov.draw3d-sample` and `docs/api.md`, whose code blocks are the sample's source.
 - `Beam(from, to, width, fromColor, toColor, style)`: a camera-facing strip with a colour gradient (glows with
   additive blend and `Softness`). `DrawStyle.Softness` now also fades lines and beams across their width.
-- Faster recording of wire spheres, wire boxes and discs: reserve output space in batches and reuse each disc's
+- Faster recording of wire spheres, boxes, circles and arcs, and of discs: reserve output space in batches and reuse each disc's
   transformed normal and rim vertices. The stress scene now rotates precomputed line directions rather than
   evaluating trigonometry for every line on every frame.
 - Fixed: `Lines(span)` drew each line in its first vertex's colour; it now shades to the second's.

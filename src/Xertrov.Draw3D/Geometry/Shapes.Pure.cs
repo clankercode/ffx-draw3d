@@ -115,6 +115,8 @@ internal static class Shapes {
     /// <summary>Corner pairs of the 12 box edges (indices into <see cref="BoxCorners"/>).</summary>
     public static ReadOnlySpan<byte> BoxEdges => [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7];
 
+    // WireBox and WireSphere are the reference the tests check the geometry against: the Recorder emits the same
+    // segments batched (Recorder.WireBox, Recorder.WireSphere through ShapeLines), so keep the two in step.
     public static void WireBox(ILineSink sink, Matrix4x4 t, Vector3 half) {
         if (!Finite(half) || half.X < 0 || half.Y < 0 || half.Z < 0) { return; }
         Span<Vector3> k = stackalloc Vector3[8];
@@ -278,10 +280,6 @@ internal static class Shapes {
         sink.Vertex(pb, b, ub);
         sink.Vertex(pd, d, ud);
     }
-
-    /// <summary>A flat disc (both faces drawn when culling is off; the front faces along <paramref name="normal"/>).</summary>
-    public static void Disc(ITriSink sink, Vector3 c, float r, Vector3 normal) =>
-        Sector(sink, c, r, normal, Vector3.Zero, MathF.Tau);
 
     internal static Vector3 RimPoint(Vector3 c, float r, Vector3 u, Vector3 v, Vector2 cs) =>
         c + (u * cs.X + v * cs.Y) * r;

@@ -8,7 +8,10 @@ using Xunit;
 namespace Xertrov.Draw3D.Tests;
 
 public class RecorderPacketTests {
-    // SHA-256 baselines from 2533ce7. The stress workload is fixed so scene animation cannot change the oracle.
+    // SHA-256 baselines from 2533ce7 (the recorder before the batched shape writes). The stress workload is fixed so
+    // scene animation cannot change the oracle. Pinned on x64 Linux (glibc 2.39-2.43): the hashes include libm
+    // sin/cos/tan results, so another platform or libm may differ with nothing wrong. Re-pin from the parent of a
+    // change, never from the change itself.
     [Theory]
     [InlineData(false, 262_144, false, "EBDD8203115258C44457B57D54C7E9E50F51D7B1101697F1C8C1048DAB2F9428")]
     [InlineData(true, 262_144, false, "608B536892C810CBCC63EE98720DD66E57B737D60D4104D613FA21C6C8396BCA")]
@@ -93,6 +96,55 @@ public class RecorderPacketTests {
         r.PopAnchor();
         r.Disc(a, 2, GameSpace.Up, s);
         Assert.Equal(expected, Hash(p));
+    }
+
+    // A disc fan cut part way (rcost review N1): the last disc (Segments 22, so 23 triangles) is whole at the default
+    // limit and cut after 20 and after 17 triangles below it. Also covers a mirroring transform, an Anchor.At shift
+    // scope, a positive partial arc, a texture that is not ready (_skip) and WireMesh through ILineSink.
+    [Theory]
+    [InlineData(262_144, "0F38A3C2C086DFC0872BBDE530DC77F58AB031C5DD4A233E2166CFD7F5888040")]
+    [InlineData(160, "4FE3E78BB0320C3EBD34A6972D6528E0B713840367C0CA5DE8E78A29041C2962")]
+    [InlineData(150, "53D8996FE1D22313F9155042DDF71CC96A87068606BF477BE87804FA251E8C73")]
+    public void disc_fan_cut_part_way_matches_original_packet(int limit, string expected) {
+        var p = new FramePacket();
+        var r = new Recorder();
+        r.Begin(p, Recorder.NullCamera.Instance, default, new RecorderLimits(limit), new EdgeIds(), 3);
+        var s = DrawStyle.Of(Color4.Cyan, 0.25f) with { Size = SizeMode.World };
+        r.PushAnchor(Anchor.At(new Vector3(2, 0, -1)));
+        r.PushTransform(Matrix4x4.CreateScale(-1.5f, 1, 2) * Matrix4x4.CreateRotationY(0.7f) * Matrix4x4.CreateTranslation(10, 0, -4));
+        r.WireArc(Vector3.One, 5, Vector3.UnitY, Vector3.UnitX, 2.5f, s);
+        r.WireCircle(Vector3.Zero, 3.4f, new Vector3(0.2f, 1, 0.1f), s);
+        r.Disc(Vector3.Zero, 1, Vector3.UnitY, s with { Texture = new LoadingTexture() });
+        r.WireMesh(new AnyMesh(), Matrix4x4.CreateTranslation(1, 2, 3), s);
+        r.Sector(Vector3.Zero, 4, Vector3.UnitX, 2f, s);
+        r.Disc(new Vector3(1, 2, 3), 22 * 2f / MathF.Tau, new Vector3(0.2f, 1, 0.1f), s);
+        Assert.Equal(expected, Hash(p));
+    }
+
+    /// <summary>No texture or mesh ids; three mesh edges, the last of zero length.</summary>
+    private sealed class EdgeIds : IResourceIds {
+        public int TextureId(FramePacket packet, IDraw3DTexture? texture) => -1;
+        public int MeshId(FramePacket packet, IDraw3DMesh mesh) => -1;
+        public bool MeshEdges(IDraw3DMesh mesh, Geometry.ILineSink sink) {
+            sink.Segment(new Vector3(0, 0, 0), new Vector3(1, 0, 0));
+            sink.Segment(new Vector3(1, 0, 0), new Vector3(1, 1, 0));
+            sink.Segment(new Vector3(1, 1, 0), new Vector3(1, 1, 0));
+            return true;
+        }
+    }
+
+    private sealed class LoadingTexture : IDraw3DTexture {
+        public int Width => 0;
+        public int Height => 0;
+        public bool IsReady => false;
+        public string? Error => null;
+        public void Dispose() { }
+    }
+
+    private sealed class AnyMesh : IDraw3DMesh {
+        public bool IsReady => true;
+        public string? Error => null;
+        public void Dispose() { }
     }
 
     private static (Recorder, FramePacket) Start(int limit, bool full) {
