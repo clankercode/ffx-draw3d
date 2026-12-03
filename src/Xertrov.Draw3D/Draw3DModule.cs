@@ -41,7 +41,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private long _frame;                 // rendered frames (delegation calls)
     private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
     private double _last_frame_s;
-    private long _registered, _queue_failures, _faults, _render_faults, _rendered;
+    private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
+    private int _last_items, _last_vertices;
+    private double _last_stats_s;
     private volatile bool _render_broken;
     private uint* _magic_block;
     private bool _enabled = true;
@@ -67,19 +69,22 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _enabled = _settings?.enabled.get() ?? true;
         _builder.Log = msg => _logger.Warning(msg);
         _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
+        var jit_clock = System.Diagnostics.Stopwatch.StartNew();
         int jitted = PreJit.All(typeof(Draw3DModule).Assembly);
+        long jit_ms = jit_clock.ElapsedMilliseconds;
         _magic_block = (uint*)NativeMemory.AllocZeroed(8);
         _magic_block[0] = MAGIC;
         FhApi.Events.Common.GameLoop.PostUpdate.subscribe(_ => on_post_update());
         if (_settings?.dev_demo.get() == true) {
             _demo = CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
             _demo.AddFrameSource(DemoScene.Draw, int.MaxValue);
+            _logger.Info("dev.demo: demo scene on");
         }
         if (!_enabled) {
             _status = Draw3DStatus.Disabled;
             _status_reason = "disabled in the settings";
         }
-        _logger.Info($"xertrov.draw3d {mod_context.Manifest.Version}: api {ApiVersion.Major}.{ApiVersion.Minor}, pre-JIT {jitted} methods"
+        _logger.Info($"xertrov.draw3d {mod_context.Manifest.Version}: api {ApiVersion.Major}.{ApiVersion.Minor}, pre-JIT {jitted} methods in {jit_ms} ms"
                      + (_settings_error != null ? $"; settings unavailable: {_settings_error}" : "") + (_enabled ? "" : "; disabled"));
         return true;
     }
@@ -88,6 +93,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private void on_post_update() {
         _ticks++;
         if (!_enabled) { return; }
+        log_stats();
         try {
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
                 Delegations.Register(GameAddresses.REGISTER_DELEGATION, _magic_block, 8, GameAddresses.FLAG_WORLD, DelegationFn);
@@ -128,6 +134,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         if (renderer == 0 || camera == 0) { return; }
         SnapshotCamera cam = read_camera(camera, f);
         _camera = cam;
+        if (!cam.IsValid) { _no_camera++; }
         if (_render_broken || !_builder.HasWork || !cam.IsValid) { _ticks = 0; return; }
         build_and_queue(renderer, cam, f);
     }
@@ -155,7 +162,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         p.Time = (float)(now % 3600.0);
         p.Update = f;
         _builder.Build(p, cam, info);
-        if (p.ItemCount == 0) { _pool.Unused(p); return; }
+        _built++;
+        _last_items = p.ItemCount;
+        _last_vertices = p.TotalVertices;
+        if (p.ItemCount == 0) { _pool.Unused(p); _empty++; return; }
         resolve_anchors(p);
         queue(renderer, p, f);
     }
@@ -184,6 +194,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             return;
         }
         _pool.Queued(p, f);
+        _queued++;
+    }
+
+    /// <summary>A stats line every 10 s while the demo or the debug readout is on (main thread).</summary>
+    private void log_stats() {
+        if (_demo == null && _settings?.debug_hud.get() != true) { return; }
+        double now = _clock.Elapsed.TotalSeconds;
+        if (now - _last_stats_s < 10) { return; }
+        _last_stats_s = now;
+        _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
+                     + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
+                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), registered {_registered}, status {_status}");
     }
 
     // ---- render thread: the 0x2c callback ----

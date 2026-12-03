@@ -33,11 +33,11 @@ internal sealed class FrameBuilder {
     public IDraw3DContext CreateContext(string owner, string modFolder) =>
         new Context(this, string.IsNullOrWhiteSpace(owner) ? "unnamed" : owner, modFolder ?? "");
 
-    /// <summary>Whether any source or visible scene exists (a frame with none skips the build entirely).</summary>
+    /// <summary>Whether any source or visible scene exists (a frame with none skips the build entirely). Refreshes the
+    ///     snapshot when registrations changed, so a source added before the first build counts (main thread).</summary>
     public bool HasWork {
         get {
-            Entry[] snap = Volatile.Read(ref _snapshot);
-            foreach (Entry e in snap) { if (e.Active) { return true; } }
+            foreach (Entry e in Snapshot()) { if (e.Active) { return true; } }
             return false;
         }
     }
@@ -356,7 +356,10 @@ internal sealed class FrameBuilder {
                 if (item.Mesh >= 0) { item.Mesh += meshBase; item.Transform *= t; }
                 bool anchored = item.Anchor >= 0;
                 item.Anchor = anchored ? anchorMap[item.Anchor] : -1;
-                if (!identity) { item.Centre = Xf(item.Centre, t, anchored); }
+                if (!identity) {
+                    item.Centre = Xf(item.Centre, t, anchored);
+                    if (item.Plane != Vector3.Zero) { item.Plane = Shapes.SafeNormal(Vector3.TransformNormal(item.Plane, t), item.Plane); }
+                }
                 item.Tint = Mul(item.Tint, tint);
                 item.Order = order;
                 target.Items[target.ItemCount++] = item;

@@ -34,6 +34,14 @@ public interface IDraw3DFrame {
     void PushTransform(Matrix4x4 transform);
     /// <summary>Restores the transform before the last <see cref="PushTransform"/>.</summary>
     void PopTransform();
+    /// <summary>Until the matching <see cref="PopAnchor"/>, every position recorded by a call without its own
+    ///     <see cref="Anchor"/> is an offset from <paramref name="anchor"/>'s position, resolved on every rendered
+    ///     frame (translation only: the actor's rotation does not apply). The anchor's own offset adds to every
+    ///     position. Calls that take an <see cref="Anchor"/> keep theirs. <see cref="Anchor.At"/> is a plain offset.
+    ///     When the actor is absent on a frame, everything recorded in the scope is skipped for that frame.</summary>
+    void PushAnchor(Anchor anchor);
+    /// <summary>Restores the anchor scope before the last <see cref="PushAnchor"/>.</summary>
+    void PopAnchor();
 
     // ---- lines ----
 

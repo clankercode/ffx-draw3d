@@ -85,6 +85,10 @@ internal struct DrawItem {
     public int Order;
     /// <summary>Recording sequence (stable order within an order value).</summary>
     public int Sequence;
+    /// <summary>For world-width lines of a flat shape (rings, circles, arcs, grids): the unit normal of the shape's
+    ///     plane in game space. The vertex shader widens such a line within the plane, in world units, so its depth
+    ///     follows the surface it lies on; zero for every other item (screen-space widening).</summary>
+    public Vector3 Plane;
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>

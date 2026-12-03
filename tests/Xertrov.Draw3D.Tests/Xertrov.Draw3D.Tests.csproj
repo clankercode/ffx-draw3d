@@ -9,6 +9,8 @@
         <IsPackable>false</IsPackable>
         <AssemblyName>Xertrov.Draw3D.Tests</AssemblyName>
         <RootNamespace>Xertrov.Draw3D.Tests</RootNamespace>
+        <!-- The pure sources compile here without the module, which is what assigns some packet fields. -->
+        <NoWarn>$(NoWarn);CS0649</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>

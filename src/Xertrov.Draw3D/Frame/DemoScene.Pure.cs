@@ -4,40 +4,38 @@ using Xertrov.Draw3D.Api;
 namespace Xertrov.Draw3D.Frame;
 
 /// <summary>The <c>dev.demo</c> scene: one of each primitive around the player, for live checks and screenshots
-///     (design 10). Everything is anchored to the player, so it follows the model; distances are game units (Tidus
-///     is about 30 units tall).</summary>
+///     (design 10). Everything sits in an anchor scope on the player, so it follows the model; distances are game
+///     units (Tidus is about 18 units tall, measured on screen at Luca; y is down).</summary>
 internal static class DemoScene {
     public static void Draw(IDraw3DFrame f) {
-        Anchor player = Anchor.Player();
         Vector3 up = Api.Draw3D.Up;
+        f.PushAnchor(Anchor.Player());
 
-        // ground: a marker ring under the player, a grid, a sector
-        f.Ring(player, 14, DrawStyle.Of(Color4.Cyan, 3));
-        f.Marker(player.Plus(new Vector3(40, 0, 0)), new MarkerStyle { Color = Color4.Yellow, Label = "Marker" });
-        f.Marker(player.Plus(new Vector3(-40, 0, 0)), new MarkerStyle { Color = Color4.Magenta, Depth = DepthMode.XRay, Label = "X-ray" });
+        // ground: a ring under the player, a grid and a sector beside them (world-width bands, widened in the floor)
+        f.Ring(Vector3.Zero, 14, DrawStyle.Of(Color4.Cyan, 3));
+        f.Grid(new Vector3(-70, 0, 40), up, 10, 4, new DrawStyle { Color = Color4.Green.WithAlpha(0.8f), Thickness = 0.6f, Size = SizeMode.World });
+        f.Sector(Vector3.Zero, 30, Vector3.UnitZ, MathF.PI / 3, new DrawStyle { Color = Color4.Cyan.WithAlpha(0.25f) });
 
-        // wire and solid shapes on the far side
-        f.PushStyle(DrawStyle.Of(Color4.Green, 2));
-        f.WireBox(new Vector3(-10, -40, 50), new Vector3(10, 0, 70));
-        f.PopStyle();
-        f.Sphere(new Vector3(0, -15, 0) + Offset(f, 0, 90), 8, new DrawStyle { Color = Color4.Orange, Lighting = Lighting.SimpleLit, Blend = BlendMode.Opaque, Depth = DepthMode.TestWrite });
+        // markers: plain, and x-ray (seen through walls, dimmed where hidden)
+        f.Marker(new Vector3(40, 0, 0), new MarkerStyle { Color = Color4.Yellow, Label = "Marker" });
+        f.Marker(new Vector3(-40, 0, 0), new MarkerStyle { Color = Color4.Magenta, Depth = DepthMode.XRay, Label = "X-ray" });
+
+        // wire and solid shapes
+        f.WireBox(new Vector3(50, -20, 40), new Vector3(70, 0, 60), DrawStyle.Of(Color4.Green, 2));
+        f.Sphere(new Vector3(-55, -12, 60), 10, new DrawStyle {
+            Color = Color4.Orange, Lighting = Lighting.SimpleLit, Blend = BlendMode.Opaque, Depth = DepthMode.TestWrite,
+        });
 
         // text and labels
-        f.Label(player.Plus(up * 34), "draw3d", new LabelStyle { Text = new TextStyle { Color = Color4.White, SizePx = 20 } });
-        f.Text(player.Plus(new Vector3(0, 0, -30)), "behind", new TextStyle { Color = Color4.Yellow });
+        f.Label(up * 22, "draw3d", new LabelStyle { Text = new TextStyle { Color = Color4.White, SizePx = 20 } });
+        f.Text(new Vector3(0, -2, -35), "behind", new TextStyle { Color = Color4.Yellow });
 
-        // a dashed path and an arrow
-        Span<Vector3> path = stackalloc Vector3[5];
-        for (int i = 0; i < path.Length; i++) { path[i] = new Vector3(MathF.Sin(i * 0.8f) * 30, -2, 20 + i * 25); }
+        // a dashed path ahead and an arrow
+        Span<Vector3> path = stackalloc Vector3[6];
+        for (int i = 0; i < path.Length; i++) { path[i] = new Vector3(MathF.Sin(i * 0.9f) * 20, -1, 25 + i * 20); }
         f.Path(path, 4, DrawStyle.Of(Color4.White, 3));
-        f.Arrow(new Vector3(0, -2, 0), new Vector3(0, -2, 40), 6, DrawStyle.Of(Color4.Red, 3));
-    }
+        f.Arrow(new Vector3(0, -1, 0), new Vector3(0, -1, 22), 6, DrawStyle.Of(Color4.Red, 3));
 
-    /// <summary>A point ahead of the camera at <paramref name="distance"/> (for the solid sphere): the demo's
-    ///     non-anchored shapes stay near where the camera looks.</summary>
-    private static Vector3 Offset(IDraw3DFrame f, float side, float distance) {
-        IDraw3DCamera c = f.Camera;
-        if (!c.IsValid) { return Vector3.Zero; }
-        return c.Eye + c.Forward * distance + new Vector3(side, 0, 0);
+        f.PopAnchor();
     }
 }

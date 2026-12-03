@@ -69,19 +69,22 @@ internal static unsafe class Targets {
     public static ScreenRect OutputRect(float outputAspect) => SnapshotCamera.Letterbox(_lastTarget, outputAspect);
 }
 
-/// <summary>Pre-compiles every method marked <c>AggressiveOptimization</c> or <c>NoOptimization</c> at init (design 7):
-///     the render thread must never JIT (Fahrenheit alpha12's Stage 0 JIT trap, ff33 research note section 7).</summary>
+/// <summary>Pre-compiles draw3d's methods at init (design 7): the render thread and the delegation must never JIT
+///     (Fahrenheit alpha12's Stage 0 JIT trap, ff33 research note section 7). Every non-generic method of the
+///     assembly's own (non-API) types is prepared; generic methods are skipped (they compile per instantiation).</summary>
 internal static class PreJit {
     public static int All(Assembly asm) {
         int n = 0;
         const BindingFlags ALL = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         foreach (Type t in asm.GetTypes()) {
-            if (t.ContainsGenericParameters) { continue; }
+            if (t.ContainsGenericParameters || t.Namespace == "Xertrov.Draw3D.Api") { continue; }
             foreach (MethodInfo m in t.GetMethods(ALL)) {
-                if (m.IsAbstract || m.ContainsGenericParameters) { continue; }
-                if ((m.MethodImplementationFlags & (MethodImplAttributes.AggressiveOptimization | MethodImplAttributes.NoOptimization)) == 0) { continue; }
-                RuntimeHelpers.PrepareMethod(m.MethodHandle);
-                n++;
+                if (m.IsAbstract || m.ContainsGenericParameters || m.GetMethodBody() == null) { continue; }
+                try { RuntimeHelpers.PrepareMethod(m.MethodHandle); n++; } catch (Exception) { /* not preparable (e.g. a varargs stub) */ }
+            }
+            foreach (ConstructorInfo c in t.GetConstructors(ALL)) {
+                if (c.GetMethodBody() == null) { continue; }
+                try { RuntimeHelpers.PrepareMethod(c.MethodHandle); n++; } catch (Exception) { }
             }
         }
         return n;

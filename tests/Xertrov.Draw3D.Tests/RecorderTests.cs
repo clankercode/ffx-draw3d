@@ -17,6 +17,111 @@ public class RecorderTests {
     private static readonly Vector3 A = new(1, 2, 3), B = new(4, 5, 6);
 
     [Fact]
+    public void world_width_ground_lines_carry_their_plane() {
+        // a ground band is widened in its plane (shader), so its depth follows the floor (M2 live: screen-space
+        // widening sank half of each segment into the floor at grazing angles)
+        (Recorder r, FramePacket p) = New();
+        r.Ring(A, 10);                                                        // automatic world-width band
+        Assert.Equal(Api.Draw3D.Up, p.Items[0].Plane);
+        r.WireCircle(B, 5, new Vector3(0, 2, 0), DrawStyle.Of(Color4.Red, 0.5f) with { Size = SizeMode.World });
+        Assert.Equal(new Vector3(0, 1, 0), p.Items[1].Plane);                  // normalised
+        r.WireCircle(B, 5, Vector3.UnitY, DrawStyle.Of(Color4.Red, 2));       // pixel width: screen-space line
+        Assert.Equal(Vector3.Zero, p.Items[2].Plane);
+        r.Line(A, B, DrawStyle.Of(Color4.Red, 0.5f) with { Size = SizeMode.World });   // not a ground shape
+        Assert.Equal(Vector3.Zero, p.Items[3].Plane);
+    }
+
+    [Fact]
+    public void ground_plane_follows_the_transform_and_splits_items() {
+        (Recorder r, FramePacket p) = New();
+        r.Ring(A, 10);
+        r.PushTransform(Matrix4x4.CreateRotationX(MathF.PI / 2));
+        r.Ring(A, 10);
+        r.PopTransform();
+        Assert.Equal(2, p.ItemCount);
+        Assert.True(MathF.Abs(p.Items[1].Plane.Z) > 0.99f, p.Items[1].Plane.ToString());
+    }
+
+    [Fact]
+    public void anchor_scope_makes_positions_relative() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.Player());
+        r.Line(A, B);
+        r.PushAnchor(Anchor.Enemy(2, Vector3.Zero));
+        r.Line(A, B);
+        r.PopAnchor();
+        r.Line(A, B);
+        r.PopAnchor();
+        r.Line(A, B);
+        Assert.Equal(2, p.AnchorCount);
+        Assert.Equal([0, 1, 0, -1], p.Items[..p.ItemCount].Select(i => i.Anchor));
+        Assert.All(p.Lines[..12], v => Assert.True(v.P == A || v.P == B));    // offsets, unchanged
+    }
+
+    [Fact]
+    public void anchor_scope_offset_adds_to_positions() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.Player(new Vector3(0, -10, 0)));
+        r.Line(A, B);
+        r.PopAnchor();
+        Assert.Equal(A + new Vector3(0, -10, 0), p.Lines[0].P);
+        Assert.Equal(Anchor.Player(), p.Anchors[0]);                           // the slot key has no offset
+    }
+
+    [Fact]
+    public void explicit_anchor_overload_wins_inside_a_scope() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.Player());
+        r.Ring(Anchor.Enemy(0, Vector3.Zero), 5, DrawStyle.Of(Color4.Red, 2));
+        r.PopAnchor();
+        Assert.Equal(Anchor.Enemy(0, Vector3.Zero), p.Anchors[p.Items[0].Anchor]);
+    }
+
+    [Fact]
+    public void position_anchor_scope_is_a_plain_offset() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.At(new Vector3(100, 0, 0)));
+        r.Line(A, B);
+        r.PopAnchor();
+        Assert.Equal(-1, p.Items[0].Anchor);
+        Assert.Equal(A + new Vector3(100, 0, 0), p.Lines[0].P);
+    }
+
+    [Fact]
+    public void unbalanced_pop_anchor_is_ignored() {
+        (Recorder r, FramePacket p) = New();
+        r.PopAnchor();
+        r.Line(A, B);
+        Assert.Equal(-1, p.Items[0].Anchor);
+    }
+
+    [Fact]
+    public void begin_clears_the_anchor_scope() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.Player());
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, null, 0);
+        r.Line(A, B);
+        Assert.Equal(-1, p.Items[p.ItemCount - 1].Anchor);
+    }
+
+    [Fact]
+    public void label_plate_draws_before_its_text_after_sorting() {
+        // M2 live bug: a later Text call merged into the label's text item, moved its sort centre, and the sort then
+        // drew the plate over its text. Screen-space strings never merge across calls.
+        (Recorder r, FramePacket p) = New();
+        r.Label(Anchor.Player(new Vector3(0, -22, 0)), "draw3d", new LabelStyle());
+        r.Text(Anchor.Player(new Vector3(0, -2, -35)), "behind", new TextStyle());
+        Assert.Equal(4, p.ItemCount);                                         // leader, plate, text, text
+        var order = new int[p.ItemCount];
+        var dist = new float[p.ItemCount];
+        // the eye looks past the label towards "behind" (which is further away)
+        int n = Batching.Order(p, Layer.AfterPost, new Vector3(0, -20, 60), [Vector3.Zero], order, dist);
+        int plate = Array.FindIndex(order[..n], i => p.Items[i].Key.Shader == ShaderKind.Plate);
+        int labelText = Array.FindIndex(order[..n], i => p.Items[i].Key.Shader == ShaderKind.Text && p.Items[i].Centre.Y < -10);
+        Assert.True(plate < labelText, string.Join(",", order[..n]));
+    }
+
+    [Fact]
     public void line_records_four_verts_one_item() {
         (Recorder r, FramePacket p) = New();
         r.Line(A, B);

@@ -39,7 +39,8 @@ internal struct ItemConstants {
     public Vector4 Tint;
     public Vector4 Outline;
     public float Pulse;
-    public Vector3 Pad;
+    /// <summary>World-width lines of a flat shape: the plane's unit normal (DrawItem.Plane), else zero.</summary>
+    public Vector3 Plane;
 
     public const int SIZE = 112;
 }

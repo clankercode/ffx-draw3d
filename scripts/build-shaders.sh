@@ -16,6 +16,8 @@ src=$root/src/Xertrov.Draw3D/Shaders/draw3d.hlsl
 out=$root/src/Xertrov.Draw3D/Shaders/Dxbc.g.cs
 wine=${D3_WINE:-$(command -v wine64 || command -v wine)}
 compiler=${D3_D3DCOMPILER:-${XDG_CACHE_HOME:-$HOME/.cache}/draw3d-shaders/d3dcompiler_47.dll}
+# a relocated XDG_CACHE_HOME: fall back to the default cache's copy
+[ -e "$compiler" ] || [ -n "${D3_D3DCOMPILER:-}" ] || compiler=$HOME/.cache/draw3d-shaders/d3dcompiler_47.dll
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/draw3d-shaders
 work=$(mktemp -d /tmp/draw3d-shaders.XXXXXX)
 trap 'rm -rf "$work"' EXIT

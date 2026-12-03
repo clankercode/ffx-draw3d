@@ -37,6 +37,40 @@ public class LineExpansionTests {
     }
 
     [Fact]
+    public void edge_sign_is_constant_along_each_geometric_side() {
+        // M2 live bug: the edge varying used the raw side, which flips at the far end, so the anti-aliasing ramp went
+        // to zero along each quad's diagonal and thick lines showed hatching. The four corners as the recorder emits
+        // them: (a,b,+1) (a,b,-1) (b,a,-1) (b,a,+1); the quad's triangles are 0,1,2 and 2,1,3.
+        Vector3 a = new(1, 2, 3), b = new(-4, 2, 9);
+        float g0 = LineExpansion.GeometricSide(a, b, +1), g1 = LineExpansion.GeometricSide(a, b, -1);
+        float g2 = LineExpansion.GeometricSide(b, a, -1), g3 = LineExpansion.GeometricSide(b, a, +1);
+        Assert.Equal(g0, g2);                     // corners 0 and 2: one side (the expansion puts them together)
+        Assert.Equal(g1, g3);
+        Assert.Equal(-g0, g1);
+        // and the screen expansion agrees: corner 2 lies on corner 0's side
+        var ca = new Vector4(-0.5f, -0.2f, 0.5f, 2f);
+        var cb = new Vector4(0.6f, 0.3f, 0.5f, 3f);
+        Vector2 d0 = Px(LineExpansion.ExpandPixels(ca, cb, +1, 10, VIEW)) - Px(ca);
+        Vector2 d2 = Px(LineExpansion.ExpandPixels(cb, ca, -1, 10, VIEW)) - Px(cb);
+        Assert.True(Vector2.Dot(d0, d2) > 0);
+    }
+
+    [Fact]
+    public void in_plane_expansion_stays_in_the_plane_at_half_width() {
+        Vector3 n = new(0, -1, 0);
+        Vector3 a = new(10, 5, 0), b = new(10, 5, 20);
+        Vector3 c0 = LineExpansion.ExpandInPlane(a, b, +1, 4, n)!.Value;
+        Vector3 c1 = LineExpansion.ExpandInPlane(a, b, -1, 4, n)!.Value;
+        Vector3 c2 = LineExpansion.ExpandInPlane(b, a, -1, 4, n)!.Value;
+        Assert.Equal(0f, Vector3.Dot(c0 - a, n), 5);           // in the plane: depth follows the floor
+        Assert.Equal(2f, Vector3.Distance(c0, a), 4);          // half the world width
+        Assert.Equal(-(c0 - a), c1 - a);                       // the other side
+        Assert.Equal(c0 - a, c2 - b);                          // the far end's matching corner is offset the same way
+        Assert.Equal(0f, Vector3.Dot(c0 - a, b - a), 4);       // perpendicular to the segment
+        Assert.Null(LineExpansion.ExpandInPlane(a, a + n, +1, 4, n));   // along the normal: no in-plane side
+    }
+
+    [Fact]
     public void endpoint_behind_camera_is_clipped_to_the_near_plane() {
         var front = new Vector4(0.1f, 0.1f, 0.5f, 5f);
         var behind = new Vector4(0.3f, -0.2f, -2f, -4f);

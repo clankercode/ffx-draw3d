@@ -58,6 +58,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private readonly Stack<Matrix4x4> _transforms = new();
     private Matrix4x4 _transform = Matrix4x4.Identity;
     private bool _identity = true;
+    private readonly Stack<Anchor?> _anchorScopes = new();
+    private Anchor? _scope;          // PushAnchor: positions of calls without their own anchor are relative to it
     private PlacedGlyph[] _glyphs = new PlacedGlyph[64];
 
     // the item being recorded (set by BeginItem)
@@ -72,8 +74,11 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private float _bias;
     private uint _param;
     private ItemFlags _flags;
+    private Vector3 _plane;          // world-width flat shapes: the plane normal (game space), else zero
+    private Vector3 _shift;          // added to every position of the item (the anchor scope's offset)
     private int _triPhase;
     private bool _triSkip;
+    private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
 
     /// <summary>Starts recording into <paramref name="packet"/> (appending to what it holds).</summary>
     public void Begin(FramePacket packet, IDraw3DCamera camera, FrameInfo info, RecorderLimits limits, IResourceIds? ids, int order) {
@@ -87,6 +92,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _transforms.Clear();
         _transform = Matrix4x4.Identity;
         _identity = true;
+        _anchorScopes.Clear();
+        _scope = null;
         _triPhase = 0;
     }
 
@@ -118,6 +125,17 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _identity = _transform.IsIdentity;
     }
 
+    public void PushAnchor(Anchor anchor) {
+        _anchorScopes.Push(_scope);
+        if (!Ok(anchor.Offset)) { _p.Rejected++; return; }   // keeps the push/pop pairing; the scope is unchanged
+        _scope = anchor;
+    }
+
+    public void PopAnchor() {
+        if (_anchorScopes.Count == 0) { return; }
+        _scope = _anchorScopes.Pop();
+    }
+
     // ---------------- item plumbing ----------------
 
     private static bool Finite(Matrix4x4 m) =>
@@ -132,9 +150,10 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     private void Reject() => _p.Rejected++;
 
-    /// <summary>A position through the transform stack: full for world positions, rotation and scale only for
-    ///     positions relative to an anchor.</summary>
-    private Vector3 X(Vector3 p) => _identity ? p : _anchored ? Vector3.TransformNormal(p, _transform) : Vector3.Transform(p, _transform);
+    /// <summary>A position through the transform stack (full for world positions, rotation and scale only for
+    ///     positions relative to an anchor), then shifted by the anchor scope's offset.</summary>
+    private Vector3 X(Vector3 p) =>
+        (_identity ? p : _anchored ? Vector3.TransformNormal(p, _transform) : Vector3.Transform(p, _transform)) + _shift;
 
     private int StreamEnd() => _key.Stream switch {
         StreamKind.Lines => _p.LineCount / 4,
@@ -144,8 +163,17 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     private void BeginItem(in DrawStyle s, StreamKind stream, ShaderKind shader, bool textLike, bool ground, Anchor? anchor) {
         _skip = false;
+        _shift = Vector3.Zero;
+        if (anchor == null && _scope is Anchor scope) {
+            // the anchor scope: a plain offset for Anchor.At, else this item becomes relative to the scope's actor
+            _shift = scope.Offset;
+            anchor = scope.Kind == AnchorKind.Position ? null : scope;
+        }
         _anchored = anchor.HasValue;
         _anchor = Pack.NO_ANCHOR;
+        _plane = Vector3.Zero;
+        // a merged item's sort centre moves, so a label's plate could sort over its text: screen-space items stay apart
+        _noMerge = textLike;
         if (anchor is Anchor a) {
             _anchor = AnchorSlot(a with { Offset = Vector3.Zero });
             if (_anchor < 0) { _skip = true; _p.Rejected++; }
@@ -199,8 +227,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     /// <summary>Whether <paramref name="prev"/> can absorb the current item: same state, and its range ends where
     ///     the current item starts.</summary>
     private bool Continues(in DrawItem prev, in PipelineKey key, Color4 tint) =>
-        prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
-        && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.First + prev.Count == _start;
+        !_noMerge && prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
+        && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.First + prev.Count == _start;
 
     private static void Extend(ref DrawItem item, int count, Vector3 centre) {
         float w = (float)item.Count / (item.Count + count);
@@ -213,7 +241,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _p.Items[_p.ItemCount++] = new DrawItem {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
-            Sequence = _sequence++,
+            Sequence = _sequence++, Plane = _plane,
         };
     }
 
@@ -281,6 +309,15 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     private QuadVert Qv(Vector3 c, Vector2 offset, Vector2 uv, float mode) =>
         new() { Centre = c, Offset = offset, Uv = uv, Rgba = _rgba, DepthBias = _bias, Anchor = _anchor, Mode = mode };
+
+    /// <summary>For a flat shape drawn as world-width lines: records the plane (transformed, unit length) so the
+    ///     shader widens the lines within it (call after BeginItem).</summary>
+    private void FlatLines(Vector3 normal) {
+        if (_key.Stream != StreamKind.Lines || _width >= 0) { return; }
+        Vector3 n = _identity ? normal : Vector3.TransformNormal(normal, _transform);
+        float len = n.Length();
+        _plane = len > 1e-6f && float.IsFinite(len) ? n / len : Vector3.Zero;
+    }
 
     private static bool IsFlat(Vector3 normal) {
         float len = normal.Length();
@@ -350,6 +387,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Grid(Vector3 centre, Vector3 normal, float cellSize, int cells, DrawStyle style) {
         if (!Ok(centre) || !Ok(normal) || !Positive(cellSize) || cells < 1 || cells > 1000) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, IsFlat(normal), null);
+        FlatLines(normal);
         Shapes.Grid(this, centre, normal, cellSize, cells);
         EndItem(centre);
     }
@@ -422,6 +460,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void WireCircle(Vector3 centre, float radius, Vector3 normal, DrawStyle style) {
         if (!Ok(centre) || !Ok(normal) || !Positive(radius)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, IsFlat(normal), null);
+        FlatLines(normal);
         Shapes.Circle(this, centre, radius, normal, Shapes.Segments(radius));
         EndItem(centre);
     }
@@ -434,6 +473,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         float sweep = Math.Clamp(sweepRadians, -MathF.Tau, MathF.Tau);
         int segments = Math.Max(2, (int)MathF.Ceiling(Shapes.Segments(radius) * MathF.Abs(sweep) / MathF.Tau));
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, IsFlat(normal), null);
+        FlatLines(normal);
         Shapes.Arc(this, centre, radius, normal, startDirection, sweep, segments);
         EndItem(centre);
     }
@@ -641,6 +681,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, true, anchor);
         _flags = flags;
+        FlatLines(UP);
         Shapes.Circle(this, c, radius, UP, Shapes.Segments(radius));
         EndItem(c);
     }

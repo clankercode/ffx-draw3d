@@ -20,6 +20,25 @@ internal static class LineExpansion {
         return true;
     }
 
+    /// <summary><c>lex_sign</c>: +1 at one end of a segment, -1 at the other.</summary>
+    public static float LexSign(Vector3 p, Vector3 o) =>
+        p.X != o.X ? (p.X < o.X ? 1f : -1f) : p.Y != o.Y ? (p.Y < o.Y ? 1f : -1f) : p.Z < o.Z ? 1f : -1f;
+
+    /// <summary>The corner's geometric side (the sign of its edge coordinate): the recorder flips
+    ///     <paramref name="side"/> with the end, so this is the same for both corners on one side of the segment.</summary>
+    public static float GeometricSide(Vector3 p, Vector3 o, float side) => side * LexSign(p, o);
+
+    /// <summary>A world-width line of a flat shape, widened within the plane with unit normal
+    ///     <paramref name="plane"/>: the corner's game-space position (before projection). Null when the segment is
+    ///     parallel to the normal (the shader falls back to screen-space widening).</summary>
+    public static Vector3? ExpandInPlane(Vector3 p, Vector3 o, float side, float worldWidth, Vector3 plane) {
+        float s = LexSign(p, o);
+        Vector3 sv = Vector3.Cross((o - p) * s, plane);
+        float len = sv.Length();
+        if (len <= 1e-6f) { return null; }
+        return p + sv * (side * s * worldWidth * 0.5f / len);
+    }
+
     /// <summary>The corner's clip position for a pixel width: <paramref name="clipP"/> moved perpendicular to the
     ///     segment on screen by <c>side * widthPx / 2</c> pixels. <paramref name="viewport"/> is the target size.</summary>
     public static Vector4 ExpandPixels(Vector4 clipP, Vector4 clipOther, float side, float widthPx, Vector2 viewport) {

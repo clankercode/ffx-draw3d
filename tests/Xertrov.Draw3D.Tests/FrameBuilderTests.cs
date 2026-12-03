@@ -28,6 +28,22 @@ public class FrameBuilderTests {
     }
 
     [Fact]
+    public void has_work_sees_a_source_added_before_any_build() {
+        // The module checks HasWork before it builds: a source must count before the first Build (M2 live bug: the
+        // snapshot was only refreshed inside Build, so nothing was ever built).
+        var b = new FrameBuilder();
+        Assert.False(b.HasWork);
+        IDisposable s = b.CreateContext("t", "").AddFrameSource(_ => { });
+        Assert.True(b.HasWork);
+        s.Dispose();
+        Assert.False(b.HasWork);
+        IDraw3DScene scene = b.CreateContext("u", "").CreateScene();
+        Assert.True(b.HasWork);
+        scene.Visible = false;
+        Assert.False(b.HasWork);
+    }
+
+    [Fact]
     public void source_orders_reach_the_items() {
         var b = new FrameBuilder();
         IDraw3DContext c = b.CreateContext("t", "");

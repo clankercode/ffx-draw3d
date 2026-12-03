@@ -26,7 +26,7 @@ cbuffer Item : register(b2) {
     float4 Tint;               // multiplies colours (retained tint, x-ray dimming)
     float4 Outline;            // text outline colour
     float  Pulse;              // 1 = pulse the alpha
-    float3 pad2;
+    float3 Plane;              // world-width lines of a flat shape: the plane's unit normal (else 0)
 };
 
 Texture2D Tex : register(t0);
@@ -68,6 +68,14 @@ float4 unpack_tint(float4 rgba) { return rgba * Tint; }
 
 // ---- lines: a segment is 4 vertices, expanded to a quad in clip space ----
 
+// +1 at one end of a segment and -1 at the other (exact: both ends compare the same two raw positions). The recorder
+// flips Side with the end, so side * lex_sign is the corner's geometric side, the same at both ends of the segment.
+float lex_sign(float3 p, float3 o) {
+    if (p.x != o.x) { return p.x < o.x ? 1.0 : -1.0; }
+    if (p.y != o.y) { return p.y < o.y ? 1.0 : -1.0; }
+    return p.z < o.z ? 1.0 : -1.0;
+}
+
 struct LineIn {
     float3 p      : POSITION0;
     float3 other  : POSITION1;
@@ -86,23 +94,49 @@ struct LineOut {
     float2 edge : TEXCOORD1;     // x: signed pixels from the centre line, y: the quad's half width in pixels
 };
 
+static const float MIN_BAND_HALF_PX = 1.0;   // in-plane bands stay at least ~1 px wide on screen (grazing views)
+
 LineOut vs_line(LineIn i) {
     LineOut o;
     float3 a = anchored(i.p, i.slot), b = anchored(i.other, i.slot);
-    float4 ca = mul(float4(a, 1), VP), cb = mul(float4(b, 1), VP);
     o.rgba = unpack_tint(i.rgba);
     o.dash = i.dash;
     o.edge = 0;
+    float4 ca = mul(float4(a, 1), VP), cb = mul(float4(b, 1), VP);
     if ((ca.w < NEAR_W && cb.w < NEAR_W) || anchor_valid(i.slot) < 0.5) { o.pos = cull_vertex(); return o; }
+    float s = lex_sign(i.p, i.other);
+    float g = i.side * s;                                   // the corner's geometric side (the same at both ends)
     float4 p = clip_near(ca, cb), q = clip_near(cb, ca);
     float2 sp = p.xy / p.w * Viewport * 0.5, sq = q.xy / q.w * Viewport * 0.5;
     float2 d = sq - sp;
     float len = length(d);
     float2 dir = len > 1e-4 ? d / len : float2(1, 0);
     float2 n = float2(-dir.y, dir.x);
+    if (i.width < 0 && dot(Plane, Plane) > 0.5) {
+        // a world-width line of a flat shape (rings, grids): widened within its plane in world units, so the band's
+        // depth follows the surface it lies on (screen-space widening sinks half the band at grazing angles)
+        float3 sv = cross((b - a) * s, Plane);              // the same vector at both ends
+        float svl = length(sv);
+        if (svl > 1e-6) {
+            float hw = -i.width * 0.5;
+            float3 off = sv * (g * hw / svl);
+            float4 wa = mul(float4(a + off, 1), VP), wb = mul(float4(b + off, 1), VP);
+            float4 wp = wa.w >= NEAR_W ? wa : (wb.w >= NEAR_W ? clip_near(wa, wb) : p);
+            // at least MIN_BAND_HALF_PX from the centre line on screen, pushed along the side the band projects to
+            // (n * s is the same screen normal at both ends, so both corners of a side move the same way)
+            float2 nc = n * s;
+            float along = dot(wp.xy / wp.w * Viewport * 0.5 - sp, nc * g);
+            float2 side_dir = nc * g * (along >= 0 ? 1.0 : -1.0);
+            float perp = abs(along);
+            if (perp < MIN_BAND_HALF_PX) { wp.xy += side_dir * (MIN_BAND_HALF_PX - perp) * InvViewport * 2.0 * wp.w; }
+            o.edge = float2(g * hw, hw);                    // world units (the pixel shader works in derivatives)
+            o.pos = bias(wp, i.dbias);
+            return o;
+        }
+    }
     float line_px = i.width > 0 ? i.width * PixelScale : -i.width * FocalY * Viewport.y * 0.5 / p.w;
     float half_px = max(line_px, 1.0) * 0.5 + 0.5;         // at least 1 px, + 0.5 px for the anti-aliased fringe
-    o.edge = float2(i.side * half_px, half_px);
+    o.edge = float2(g * half_px, half_px);
     o.rgba.a *= saturate(line_px);                          // sub-pixel lines fade instead of thinning
     float2 off = n * i.side * half_px;
     p.xy += off * InvViewport * 2.0 * p.w;
@@ -112,10 +146,11 @@ LineOut vs_line(LineIn i) {
 
 float4 ps_line(LineOut i) : SV_Target0 {
     float4 c = i.rgba;
+    float fw = max(fwidth(i.edge.x), 1e-6);      // the edge coordinate's change per pixel (pixels or world units)
     if (i.dash.y > 0) {
         if (frac(i.dash.x / (2.0 * i.dash.y)) > 0.5) { discard; }
     }
-    c.a *= saturate(i.edge.y - abs(i.edge.x));   // 1 inside, a 1 px ramp at the fringe
+    c.a *= saturate((i.edge.y - abs(i.edge.x)) / fw);   // 1 inside, a 1 px ramp at the fringe
     return c;
 }
 
