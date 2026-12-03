@@ -50,6 +50,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
     private int _last_items, _last_vertices;
     private double _last_stats_s;
+    private readonly CostWindow _build_costs = new();   // build µs per kind since the last stats line
+    private bool _stress_on;                             // dev.stress is on (set at load, like the scene itself)
     private volatile bool _render_broken;
     private uint* _magic_block;
     private bool _enabled = true;
@@ -112,6 +114,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         if (_settings?.dev_stress.get() == true) {
             _demo ??= CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
             _demo.AddFrameSource(StressScene.Draw, int.MaxValue - 1);
+            _stress_on = true;
             _logger.Info($"dev.stress: {StressScene.LINES} lines and {StressScene.SHAPES} shapes every frame");
         }
         if (!_enabled) {
@@ -236,6 +239,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         long tb = System.Diagnostics.Stopwatch.GetTimestamp();
         _builder.Build(p, cam, info);
         _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
+        _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us);
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
@@ -298,7 +302,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
                      + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), late {_late_queued}/{_late_drawn}/{_late_missed}, after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
-                     + $"registered {_registered}, status {_status}{gpu_stats()}"
+                     + $"registered {_registered}, status {_status}{gpu_stats()}{_build_costs.Summary()}"
                      + (_backend.StateCheck ? $", state checks {_backend.StateChecks} ({_backend.StateDiffs} differ)" : ""));
     }
 
