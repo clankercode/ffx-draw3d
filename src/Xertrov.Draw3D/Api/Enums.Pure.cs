@@ -93,10 +93,15 @@ public enum AnchorKind {
     Position = 0,
     /// <summary>The player character in the field.</summary>
     Player = 1,
-    /// <summary>A field actor by index.</summary>
+    /// <summary>A character by its slot in the game's character array (field actors, spawned actors, battle
+    ///     actors).</summary>
     Actor = 2,
-    /// <summary>A battle party slot (0 to 2 on the front line).</summary>
+    /// <summary>A battle party character by battle slot, which is the character id (0 Tidus, 1 Yuna, 2 Auron, 3
+    ///     Kimahri, 4 Wakka, 5 Lulu, 6 Rikku, 7 Seymour, aeons above), not the front-line position.</summary>
     PartyMember = 3,
     /// <summary>A battle enemy slot (0 to 7).</summary>
     Enemy = 4,
+    /// <summary>A character by the address of its slot in the game's character array (<see cref="Anchor.Address"/>),
+    ///     for mods that spawn or hold characters by pointer.</summary>
+    ActorAt = 5,
 }

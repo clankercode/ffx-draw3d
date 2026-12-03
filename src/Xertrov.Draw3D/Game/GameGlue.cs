@@ -10,6 +10,7 @@ internal sealed unsafe class GameMemory : IGameMemory {
     public nint Pointer(nint address) => address == 0 ? 0 : *(nint*)address;
     public byte Byte(nint address) => address == 0 ? (byte)0 : *(byte*)address;
     public Vector3 Vector(nint address) => address == 0 ? new Vector3(float.NaN) : *(Vector3*)address;
+    public float Float(nint address) => address == 0 ? float.NaN : *(float*)address;
 }
 
 /// <summary>The FFX.exe image base (Fahrenheit offsets are relative to it).</summary>

@@ -31,6 +31,14 @@ internal static class GameAddresses {
     /// <summary>Upper bound on <see cref="G_ACTOR_COUNT"/> before it is trusted (rooms have up to a few dozen).</summary>
     public const int ACTOR_COUNT_MAX = 1024;
     public const int ACTOR_SIZE = 0x880, ACTOR_POS = 0x0C;
+    /// <summary>Actor +0x1d0: the root matrix <c>Ch_DrawMain</c> draws the model with (row vectors, model mm → game
+    ///     units, scale 0.001); its row 3 (+0x200) is the root position in game space (live, instance 27: equals +0x0C,
+    ///     w = 1) (V). fps-unlock does NOT write it between ticks: it keeps it as the truth and corrects the instance's
+    ///     world matrix at draw time (FrameHooks.Corrections, delta = truth⁻¹ × drawn), so this still steps at the tick
+    ///     rate; following the interpolated model needs the instance's submitted world matrix (task in progress).</summary>
+    public const int ACTOR_ROOT_MATRIX = 0x1D0, ACTOR_DRAWN_POS = 0x200, ACTOR_DRAWN_W = 0x20C;
+    /// <summary>Actor +2: nonzero while the slot is in use (<c>Ch_Allocate</c> sets it) (source).</summary>
+    public const int ACTOR_IN_USE = 0x2;
     /// <summary>0x011334d4 Chr* battle actors (<c>g_BtlChrTop</c>, Fahrenheit <c>player_characters</c>): 31 × 0xF90;
     ///     party/aeons 0..0x13, enemies 0x14..0x1B; <c>in_battle</c> +0xDC8; <c>Chr.actor</c> +0 (V static,
     ///     ff33-chief battleanchor findings 2026-12-03).</summary>

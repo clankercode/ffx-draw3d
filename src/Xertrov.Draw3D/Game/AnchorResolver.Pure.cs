@@ -11,6 +11,8 @@ internal interface IGameMemory {
     byte Byte(nint address);
     /// <summary>Three floats at an absolute address.</summary>
     Vector3 Vector(nint address);
+    /// <summary>A float at an absolute address (NaN when unreadable).</summary>
+    float Float(nint address);
 }
 
 /// <summary>Where the game keeps actors this frame (absolute addresses, read once per frame by the caller).</summary>
@@ -20,7 +22,8 @@ internal readonly record struct ActorTables(nint PlayerActor, nint FieldActors, 
 ///     actor is absent resolves to w = 0 and the items using it are skipped for that frame.
 ///     <list type="bullet">
 ///     <item>Player: <c>g_PlayerActor</c> → Actor +0x0C (field; in battle the party leader, party slot 0).</item>
-///     <item>Actor(i): the field actor array, entry i (bounds-checked against <see cref="ActorTables.FieldActorCount"/>).</item>
+///     <item>Actor(i) / ActorAt(chr): the character array <c>g_ChrArray</c>, slot i or the slot at chr (bounds-checked
+///         against <see cref="ActorTables.FieldActorCount"/>; a free slot, +2 == 0, is absent).</item>
 ///     <item>PartyMember(slot) / Enemy(slot): battle Chr slot (party 0..0x13, enemies 0x14..0x1B) with
 ///         <c>in_battle</c> set → <c>Chr.actor</c> → +0x0C. Outside battle, PartyMember(0) is the player.</item>
 ///     </list>
@@ -37,21 +40,42 @@ internal static class AnchorResolver {
         position = default;
         nint actor = a.Kind switch {
             AnchorKind.Player => t.InBattle ? BattleActor(mem, t, GameAddresses.BTL_PARTY_FIRST) : t.PlayerActor,
-            AnchorKind.Actor => FieldActor(t, a.Index),
+            AnchorKind.Actor => FieldActor(mem, t, a.Index),
+            AnchorKind.ActorAt => ActorSlot(mem, t, a.Address),
             AnchorKind.PartyMember => t.InBattle ? BattleSlot(mem, t, a.Index, GameAddresses.BTL_PARTY_FIRST, GameAddresses.BTL_PARTY_COUNT)
                                       : a.Index == 0 ? t.PlayerActor : 0,
             AnchorKind.Enemy => t.InBattle ? BattleSlot(mem, t, a.Index, GameAddresses.BTL_ENEMY_FIRST, GameAddresses.BTL_ENEMY_COUNT) : 0,
             _ => 0,
         };
         if (actor == 0) { return false; }
-        Vector3 p = mem.Vector(actor + GameAddresses.ACTOR_POS);
-        if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(p.Z)) { return false; }
-        position = p;
-        return true;
+        return ActorPosition(mem, actor, out position);
     }
 
-    private static nint FieldActor(in ActorTables t, int index) =>
-        t.FieldActors == 0 || index < 0 || index >= t.FieldActorCount ? 0 : t.FieldActors + index * GameAddresses.ACTOR_SIZE;
+    /// <summary>The position the actor is drawn at: the root matrix's translation (fps-unlock interpolates it between
+    ///     ticks), or the simulated position when the matrix row is not a plain translation (w ≠ 1, non-finite).</summary>
+    public static bool ActorPosition(IGameMemory mem, nint actor, out Vector3 position) {
+        Vector3 drawn = mem.Vector(actor + GameAddresses.ACTOR_DRAWN_POS);
+        float w = mem.Float(actor + GameAddresses.ACTOR_DRAWN_W);
+        if (Finite(drawn) && MathF.Abs(w - 1f) < 1e-3f) { position = drawn; return true; }
+        Vector3 p = mem.Vector(actor + GameAddresses.ACTOR_POS);
+        position = p;
+        return Finite(p);
+    }
+
+    private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
+    private static nint FieldActor(IGameMemory mem, in ActorTables t, int index) =>
+        t.FieldActors == 0 || index < 0 || index >= t.FieldActorCount ? 0 : InUse(mem, t.FieldActors + index * GameAddresses.ACTOR_SIZE);
+
+    /// <summary>A slot address: only the start of a slot inside the array counts (a freed slot is absent).</summary>
+    private static nint ActorSlot(IGameMemory mem, in ActorTables t, nint chr) {
+        if (t.FieldActors == 0 || chr < t.FieldActors) { return 0; }
+        long rel = (long)chr - t.FieldActors;
+        if (rel % GameAddresses.ACTOR_SIZE != 0 || rel / GameAddresses.ACTOR_SIZE >= t.FieldActorCount) { return 0; }
+        return InUse(mem, chr);
+    }
+
+    private static nint InUse(IGameMemory mem, nint chr) => mem.Byte(chr + GameAddresses.ACTOR_IN_USE) != 0 ? chr : 0;
 
     private static nint BattleSlot(IGameMemory mem, in ActorTables t, int slot, int first, int count) =>
         slot < 0 || slot >= count ? 0 : BattleActor(mem, t, first + slot);

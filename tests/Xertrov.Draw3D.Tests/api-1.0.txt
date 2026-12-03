@@ -1,8 +1,10 @@
 T Anchor struct : System.IEquatable<Anchor>
+M Anchor System.IntPtr Address { get; init; }
 M Anchor int Index { get; init; }
 M Anchor AnchorKind Kind { get; init; }
 M Anchor System.Numerics.Vector3 Offset { get; init; }
 M Anchor static Anchor Actor(int, System.Numerics.Vector3)
+M Anchor static Anchor ActorAt(System.IntPtr, System.Numerics.Vector3)
 M Anchor static Anchor At(System.Numerics.Vector3)
 M Anchor static Anchor Enemy(int, System.Numerics.Vector3)
 M Anchor bool Equals(Anchor)
@@ -16,6 +18,7 @@ M AnchorKind Player = 1
 M AnchorKind Actor = 2
 M AnchorKind PartyMember = 3
 M AnchorKind Enemy = 4
+M AnchorKind ActorAt = 5
 T ApiVersion static class
 M ApiVersion const int Major
 M ApiVersion const int Minor

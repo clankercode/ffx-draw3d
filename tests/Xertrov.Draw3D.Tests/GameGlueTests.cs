@@ -32,7 +32,54 @@ public unsafe class GameGlueTests {
         public readonly Dictionary<nint, Vector3> Vectors = [];
         public nint Pointer(nint address) => Pointers.GetValueOrDefault(address);
         public byte Byte(nint address) => Bytes.GetValueOrDefault(address);
+        public readonly Dictionary<nint, float> Floats = [];
         public Vector3 Vector(nint address) => Vectors.TryGetValue(address, out Vector3 v) ? v : new Vector3(float.NaN);
+        public float Float(nint address) => Floats.TryGetValue(address, out float f) ? f : float.NaN;
+    }
+
+    [Fact]
+    public void anchors_prefer_the_drawn_root_position() {
+        // the root matrix row 3 is where fps-unlock draws the model between ticks; +0x0C is the last tick's position
+        var mem = new FakeMemory();
+        mem.Vectors[0x5000 + GameAddresses.ACTOR_POS] = new Vector3(1, 2, 3);
+        mem.Vectors[0x5000 + GameAddresses.ACTOR_DRAWN_POS] = new Vector3(1.5f, 2, 3.5f);
+        mem.Floats[0x5000 + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        var t = new ActorTables(0x5000, 0, 0, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(new Vector3(1.5f, 2, 3.5f), p);
+        mem.Floats[0x5000 + GameAddresses.ACTOR_DRAWN_W] = 0f;          // not a plain translation row: the tick position
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out p));
+        Assert.Equal(new Vector3(1, 2, 3), p);
+    }
+
+    [Fact]
+    public void actor_at_resolves_a_slot_pointer_inside_the_array_and_in_use() {
+        var mem = new FakeMemory();
+        const nint ARRAY = 0x9000;
+        nint chr = ARRAY + 3 * GameAddresses.ACTOR_SIZE;
+        mem.Bytes[chr + GameAddresses.ACTOR_IN_USE] = 1;
+        mem.Vectors[chr + GameAddresses.ACTOR_POS] = new Vector3(7, 8, 9);
+        var t = new ActorTables(0, ARRAY, 8, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(chr, Vector3.Zero), out Vector3 p));
+        Assert.Equal(new Vector3(7, 8, 9), p);
+        mem.Bytes[chr + GameAddresses.ACTOR_IN_USE] = 0;                  // freed slot: absent
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(chr, Vector3.Zero), out _));
+        mem.Bytes[chr + GameAddresses.ACTOR_IN_USE] = 1;
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(chr + 4, Vector3.Zero), out _));           // not a slot start
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(ARRAY + 8 * GameAddresses.ACTOR_SIZE, Vector3.Zero), out _));  // past the count
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(ARRAY - GameAddresses.ACTOR_SIZE, Vector3.Zero), out _));      // before the array
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.ActorAt(0, Vector3.Zero), out _));
+    }
+
+    [Fact]
+    public void actor_index_anchor_needs_the_slot_in_use() {
+        var mem = new FakeMemory();
+        const nint ARRAY = 0x9000;
+        mem.Vectors[ARRAY + 2 * GameAddresses.ACTOR_SIZE + GameAddresses.ACTOR_POS] = new Vector3(4, 5, 6);
+        var t = new ActorTables(0, ARRAY, 8, 0, false);
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Actor(2, Vector3.Zero), out _));
+        mem.Bytes[ARRAY + 2 * GameAddresses.ACTOR_SIZE + GameAddresses.ACTOR_IN_USE] = 1;
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Actor(2, Vector3.Zero), out _));
     }
 
     [Fact]
@@ -78,6 +125,7 @@ public unsafe class GameGlueTests {
     public void field_actor_index_is_bounds_checked() {
         var mem = new FakeMemory();
         mem.Vectors[0x9000 + 2 * GameAddresses.ACTOR_SIZE + GameAddresses.ACTOR_POS] = new Vector3(4, 5, 6);
+        mem.Bytes[0x9000 + 2 * GameAddresses.ACTOR_SIZE + GameAddresses.ACTOR_IN_USE] = 1;
         var t = new ActorTables(0, 0x9000, 3, 0, false);
         Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Actor(2, Vector3.Zero), out Vector3 p));
         Assert.Equal(new Vector3(4, 5, 6), p);
