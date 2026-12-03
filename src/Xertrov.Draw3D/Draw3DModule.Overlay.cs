@@ -58,7 +58,9 @@ public sealed unsafe partial class Draw3DModule {
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void draw_overlay(FramePacket p) {
         if (!_pool.BeginOverlay(p)) { _overlay_dropped++; return; }
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         _backend.DrawOverlay(p, p.Output);
+        _overlay_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _overlay_drawn++;
     }
 }

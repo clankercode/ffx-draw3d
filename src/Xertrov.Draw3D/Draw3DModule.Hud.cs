@@ -11,6 +11,7 @@ namespace Xertrov.Draw3D;
 // times a second into an immutable record; render_imgui (render thread) only reads the latest one.
 public sealed unsafe partial class Draw3DModule {
     private volatile bool _hud_on;
+    private double _render_us, _overlay_us, _build_us;   // the last frame's costs (render thread / main thread)
     private double _hud_last_s;
     private volatile HudSnapshot? _hud;
 
@@ -38,6 +39,7 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted($"items {h.Items}  vertices {h.Vertices}  draws {_backend.LastDraws}  anchors {h.Anchors}");
         ImGui.TextUnformatted($"dropped {h.Dropped}  rejected {h.Rejected}  faults {h.Faults}");
         ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn}/{h.OverlayDropped} dropped");
+        ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + overlay {_overlay_us:0} us (render thread)");
         ImGui.Separator();
         foreach (SourceStats s in h.Sources) {
             ImGui.TextUnformatted($"{s.Owner} {s.Kind} @{s.Order}: {(s.Disabled ? "disabled" : $"{s.Items} items, {s.Vertices} vertices, {s.Microseconds:0} us")}");

@@ -25,8 +25,17 @@ by the scenery in front of them.*
 - **Everywhere the game draws 3D.** Fields, pre-rendered rooms, battles (summons and Overdrives included) and
   in-engine story scenes, at any resolution, and together with [Widerscreen](https://github.com/clankercode/ffx-widerscreen)
   on wide and tall screens.
-- **Light on the game.** A frame of the demo scene (about 50 drawings, 5 000 vertices) is built in under half a
-  millisecond. draw3d hooks no game function on its hot path: it uses the game's own render delegations.
+- **Light on the game.** draw3d hooks no game function on its hot path: it uses the game's own render
+  delegations. Measured with its debug readout (Proton, 60 fps):
+
+  | Scene | Drawings / vertices | Build (game thread) | Draw (render thread) |
+  |---|---|---|---|
+  | The sample mod (marker, tag, beacons) in a field | 13 / 436 | 0.04–0.06 ms | under 0.1 ms |
+  | The demo scene in a field | 47 / 4 924 | 0.40–0.48 ms | 0.09–0.12 ms |
+  | The demo scene in a battle | 137 / 7 932 | 0.77 ms | 0.12 ms |
+
+  The game kept its 60 fps in every case. Most of the demo's build time is its own geometry (spheres, spirals,
+  grids); a mod pays for what it draws.
 - **Safe to switch off.** Turn it off in the settings and every drawing disappears at once; mods that use it keep
   working.
 

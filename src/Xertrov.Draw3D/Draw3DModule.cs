@@ -193,7 +193,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         p.Time = (float)(now % 3600.0);
         p.Update = f;
         _builder.Timing = _hud_on;
+        long tb = System.Diagnostics.Stopwatch.GetTimestamp();
         _builder.Build(p, cam, info);
+        _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
@@ -271,7 +273,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private bool render(nint ri, FramePacket p) {
         if (_render_broken) { return false; }
         if (!_backend.Ready) { first_render(ri); }
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         bool overlay = _backend.Draw(p);
+        _render_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _rendered++;
         return overlay && hold_overlay(p);
     }

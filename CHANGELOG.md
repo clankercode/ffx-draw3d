@@ -53,3 +53,4 @@ change.
 - The debug readout (`debug.hud`): a small window with draw3d's status, the frame's items, vertices, draw calls and
   anchors, dropped/rejected draws and faults, the packet pool and the Overlay layer, and one line per frame source and
   retained scene with its build time.
+- The debug readout shows the frame's costs: build time on the game thread, draw and overlay time on the render thread.
