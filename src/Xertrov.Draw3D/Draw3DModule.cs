@@ -84,6 +84,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _enabled = _settings?.enabled.get() ?? true;
         init_afterpost();
+        init_late();
         _builder.Log = msg => _logger.Warning(msg);
         // the loader thread never writes the log itself (FhLogger has no lock): its lines wait for the next PostUpdate
         _builder.Resources = _resources = new ResourceCache(msg => _loader_log.Enqueue(msg));
@@ -120,6 +121,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         while (_loader_log.TryDequeue(out string? line)) { _logger.Warning(line); }
         if (_backend.TargetsNote is string targets) { _backend.TargetsNote = null; _logger.Info(targets); }
         check_afterpost();
+        check_late();
         // review r1 N4: the latch sees every game tick (menus and loads too), so it resets between battles whether or
         // not anything looks up an anchor; Tables() only reads it
         _in_battle = _battle_actors.Update((sbyte)_mem.Byte(Base.Address + GameAddresses.G_BTL_STATUS));
@@ -174,6 +176,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         long f = ++_frame;
         _pool.ReclaimStale(f);
         afterpost_frame();
+        late_frame();
         nint scene = _mem.Pointer(GameAddresses.G_PHYRE_SCENE + Base.Address);
         if (scene == 0) { return; }
         nint renderer = _mem.Pointer(scene + GameAddresses.SCENE_RENDERER);
@@ -261,6 +264,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     ///     packet is marked Queued first: the render thread may run the callback before queueCallback returns.</summary>
     private void queue(nint renderer, FramePacket p, long f) {
         afterpost_plan(p);
+        late_plan(p);
         _pool.Queued(p, f);
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
         int rc = queue_callback(renderer, RenderFn, PacketPool.Token(p.Serial));
@@ -271,6 +275,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         }
         _queued++;
         afterpost_candidate(p);
+        late_candidate(p);
     }
 
     /// <summary>A stats line every 10 s while the demo or the debug readout is on (main thread).</summary>
@@ -281,7 +286,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _last_stats_s = now;
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
-                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
+                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), late {_late_queued}/{_late_drawn}/{_late_missed}, after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}{(_afterpost_off != null ? $" (off: {_afterpost_off})" : "")}, "
                      + $"registered {_registered}, status {_status}");
     }
 
@@ -309,6 +314,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         Render.Backend.Later later = _backend.Draw(p);
         _render_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _rendered++;
+        if (later.Late) { return _pool.HoldForLate(p); }
         if (later.AfterPost) { return _pool.HoldForAfterPost(p); }
         return later.Overlay && hold_overlay(p);
     }

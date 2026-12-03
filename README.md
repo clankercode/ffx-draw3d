@@ -106,9 +106,10 @@ your.mod.using.draw3d
 
 - **No drawing in full-screen menus, movies and loading screens.** There is no 3D scene there for a drawing to
   belong to.
-- **Against a far backdrop** (the sea behind Luca's bridge, room 77), something the game draws after the world covers
-  World-layer drawings that do not write depth. Drawings that write depth (`DepthMode.TestWrite`, the default for
-  solid shapes) and the `AfterPost` layer (text, labels, icons) are not affected. The cause is being looked into.
+- **Lines and rings under refractive water show over it.** The game draws some water (the sea at Luca, for one)
+  after the world; draw3d draws its depth-writing shapes before that water, so water in front still covers them,
+  and everything that writes no depth (lines, rings, beams, x-ray) after it, so the water never paints over them.
+  A line that is really under the water's surface is the price.
 
 ### Not tested yet
 

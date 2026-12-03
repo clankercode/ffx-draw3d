@@ -13,6 +13,16 @@ internal static class GameAddresses {
     public const nint G_DELEGATION_MUTEX = 0x8CCAA0;
     /// <summary>0x005b5880 <c>PRenderCommandQueue_queueCallback</c> thiscall(renderer; fn, data) → 0 ok (V, M1 live).</summary>
     public const nint QUEUE_CALLBACK = 0x1B5880;
+
+    /// <summary><c>PRenderer_beginScene</c> 0x005b5e30, thiscall(renderer; flags) ret 4: queues command 0x13 (bind the
+    ///     selected targets; flags = clear, 0 = none); <c>PRenderer_endScene</c> 0x005b6950, thiscall(renderer; flags)
+    ///     ret 4: queues command 0x15 (resolve). Both return 0 on success (V, decompile).</summary>
+    public const nint BEGIN_SCENE = 0x1B5E30, END_SCENE = 0x1B6950;
+
+    /// <summary><c>PhyreScene_isGlowAfterVFX</c> 0x0065efa0, fastcall(scene) → AL; first call in a frame at 0x0066983d,
+    ///     the join after the <c>postTransparent</c> water pass (run or skipped), before glow (V; ff33 research
+    ///     2026-12-03-draw3d-late-draw.md). draw3d's World late hook.</summary>
+    public const nint IS_GLOW_AFTER_VFX = 0x25EFA0;
     /// <summary>0x00ccb9d8 <c>g_PhyreScene</c>: +0xd0 renderer, +0xdc main camera (V).</summary>
     public const nint G_PHYRE_SCENE = 0x8CB9D8;
     public const int SCENE_RENDERER = 0xD0, SCENE_CAMERA = 0xDC;

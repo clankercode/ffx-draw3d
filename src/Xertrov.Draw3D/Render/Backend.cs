@@ -67,12 +67,14 @@ internal sealed unsafe partial class Backend : IDisposable {
     public bool AfterPostHooked;
 
     /// <summary>What the World callback left for later passes of this frame.</summary>
-    public readonly record struct Later(bool AfterPost, bool Overlay);
+    public readonly record struct Later(bool Late, bool AfterPost, bool Overlay);
 
     /// <summary>Draws the packet's World-layer items, and its AfterPost items after them when no AfterPost callback was
-    ///     queued for the packet (<see cref="FramePacket.AfterPostQueued"/>: no hook, a miss, or the session gave up). Saves and restores every state it touches. Returns which later passes have items: AfterPost
-    ///     (<see cref="DrawAfterPost"/>, its callback later in this frame's commands) and Overlay
-    ///     (<see cref="DrawOverlay"/>, this frame's Present); their vertices stay in the rings until then.</summary>
+    ///     queued for the packet (<see cref="FramePacket.AfterPostQueued"/>: no hook, a miss, or the session gave up).
+    ///     With a World late callback queued (<see cref="FramePacket.LateQueued"/>), only the depth-writing World items
+    ///     draw here and the rest wait for <see cref="DrawLate"/>, after the game's water pass. Saves and restores every
+    ///     state it touches. Returns which later passes have items (Late, AfterPost, Overlay); their vertices stay in
+    ///     the rings until then (only this callback writes the rings).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public Later Draw(FramePacket p) {
         if (p.ItemCount == 0 || !p.Camera.IsValid) { return default; }
@@ -86,10 +88,11 @@ internal sealed unsafe partial class Backend : IDisposable {
             Upload(p, out int lineBase, out int quadBase, out int triBase);
             SetFrame(p, size);
             LastDraws = 0;
-            DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
+            bool late = p.LateQueued && KeepLate(lineBase, quadBase, triBase);
+            DrawLayer(p, Layer.World, lineBase, quadBase, triBase, part: late ? WorldPart.Early : WorldPart.All);
             bool after = p.AfterPostQueued && KeepAfterPost(p, lineBase, quadBase, triBase);
-            if (!p.AfterPostQueued) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
-            return new Later(after, KeepOverlay(p, lineBase, quadBase, triBase));
+            if (!p.AfterPostQueued && !late) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
+            return new Later(late, after, KeepOverlay(p, lineBase, quadBase, triBase));
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }
@@ -163,7 +166,8 @@ internal sealed unsafe partial class Backend : IDisposable {
         _ctx.DSSetShader(null, null, 0);
     }
 
-    private void DrawLayer(FramePacket p, Layer layer, int lineBase, int quadBase, int triBase, bool depthless = false) {
+    private void DrawLayer(FramePacket p, Layer layer, int lineBase, int quadBase, int triBase, bool depthless = false,
+                           WorldPart part = WorldPart.All) {
         _depthless = depthless;
         if (_orderBuf.Length < p.ItemCount) {
             _orderBuf = new int[p.ItemCount * 2];
@@ -174,7 +178,7 @@ internal sealed unsafe partial class Backend : IDisposable {
             Vector4 a = p.AnchorPositions[i];
             anchors[i] = a.W > 0.5f ? new Vector3(a.X, a.Y, a.Z) : new Vector3(float.NaN);
         }
-        int n = Batching.Order(p, layer, p.Camera.Eye, new ReadOnlySpan<Vector3>(anchors, p.AnchorCount), _orderBuf, _distBuf);
+        int n = Batching.Order(p, layer, p.Camera.Eye, new ReadOnlySpan<Vector3>(anchors, p.AnchorCount), _orderBuf, _distBuf, part);
         StreamKind bound = (StreamKind)255;
         _set = default;
         for (int k = 0; k < n; k++) {

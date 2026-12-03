@@ -35,6 +35,10 @@ change.
   on in the game's settings they draw with the World layer too (the scene is resolved before the AfterPost point;
   the log says so once). A missed AfterPost frame no longer drops that frame's Overlay items. The debug readout and
   the stats line show the AfterPost counts, its render-thread cost, and why it is off when it is.
+- The game's refractive water (drawn after the world, e.g. the sea at Luca) no longer paints over draw3d's lines,
+  rings, beams and x-ray markers: World items that write no depth now draw after the game's water pass (a second
+  callback before glow and post-processing); depth-writing shapes still draw before it, so water in front hides
+  them. The debug readout shows the late pass's counts and cost.
 - Fixed: drawings anchored to battle actors vanished a few frames before the screen faded at the end of a battle (an
   escape); they now stay until the battle scene is gone, fading with it.
 - Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with

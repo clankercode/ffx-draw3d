@@ -42,7 +42,10 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted(_backend.AfterPostHooked
             ? $"after post: {_afterpost_queued} queued, {_afterpost_drawn} drawn, {_afterpost_missed} missed"
             : $"after post: drawn with the world ({_afterpost_off ?? "hook not installed"})");
-        ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + after post {_afterpost_us:0} us + overlay {_overlay_us:0} us (render thread)");
+        ImGui.TextUnformatted(_late_hooked
+            ? $"world late: {_late_queued} queued, {_late_drawn} drawn, {_late_missed} missed"
+            : "world late: off (all World items before the game's water)");
+        ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} + late {_late_us:0} + after post {_afterpost_us:0} + overlay {_overlay_us:0} us (render thread)");
         ImGui.Separator();
         foreach (SourceStats s in h.Sources) {
             ImGui.TextUnformatted($"{s.Owner} {s.Kind} @{s.Order}: {(s.Disabled ? "disabled" : $"{s.Items} items, {s.Vertices} vertices, {s.Microseconds:0} us")}");

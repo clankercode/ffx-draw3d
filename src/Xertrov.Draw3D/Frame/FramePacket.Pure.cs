@@ -158,7 +158,7 @@ internal sealed class FramePacket {
 
     public void Reset() {
         LineCount = QuadCount = TriCount = ItemCount = AnchorCount = Dropped = Rejected = NextSequence = 0;
-        AfterPostQueued = false;
+        AfterPostQueued = LateQueued = false;
         ReleaseResources();
     }
 
@@ -173,6 +173,10 @@ internal sealed class FramePacket {
     ///     <c>PhyreScene_render</c> for that frame has returned (the order <see cref="PacketPool.STALE_FRAMES"/> rests
     ///     on too).</summary>
     public volatile bool AfterPostQueued;
+
+    /// <summary>Main thread, decided when the packet is queued: a World late callback follows this packet's World
+    ///     callback in the same frame (task 30), so the World callback draws only the depth-writing World items.</summary>
+    public volatile bool LateQueued;
 
     /// <summary>Releases one view reference (the module sets it to COM Release; tests count calls).</summary>
     public static Action<nint>? ReleaseView;

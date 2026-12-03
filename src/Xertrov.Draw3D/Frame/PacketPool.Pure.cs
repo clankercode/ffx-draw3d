@@ -20,11 +20,18 @@ internal enum PacketState {
     AfterPost = 6,
     /// <summary>The AfterPost callback is drawing it (render thread); never reclaimed.</summary>
     AfterPostDrawing = 7,
+    /// <summary>Its World callback drew the depth-writing World items and keeps it for the World late callback, queued
+    ///     after the game's <c>postTransparent</c> water pass in the same frame (task 30); handed on (AfterPost,
+    ///     Overlay) or freed there, or reclaimed as stale when that callback never comes.</summary>
+    Late = 8,
+    /// <summary>The World late callback is drawing it (render thread); never reclaimed.</summary>
+    LateDrawing = 9,
 }
 
 /// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Rendering (World
-///     callback) → then, in frame order: → AfterPost (the packet has AfterPost items) → AfterPostDrawing (the AfterPost
-///     callback) → Overlay or Free; → Overlay (Overlay items) → OverlayDrawing (Present) → Free; or → Free. A held
+///     callback) → then, in frame order, each stage only when the packet has items for it: → Late → LateDrawing (the
+///     World late callback, after the game's water pass) → AfterPost → AfterPostDrawing (the AfterPost callback) →
+///     Overlay → OverlayDrawing (Present) → Free. A held
 ///     packet (Queued, AfterPost, Overlay) is never handed out again until the render thread freed it or it is
 ///     reclaimed as stale (its command list was dropped, or the later pass never came); a packet the render thread is
 ///     drawing is never reclaimed. Both callbacks find their packet by serial, so a late callback never touches a
@@ -149,6 +156,49 @@ internal sealed class PacketPool {
         }
     }
 
+    /// <summary>The World callback drew the depth-writing World items and keeps the packet for the World late callback
+    ///     (render thread): Rendering → Late. False (and a stray) when it is not the callback's packet.</summary>
+    public bool HoldForLate(FramePacket p) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s != null && s.State == PacketState.Rendering) { s.State = PacketState.Late; return true; }
+            Strays++;
+            return false;
+        }
+    }
+
+    /// <summary>The World late callback for the packet queued with <paramref name="serial"/> starts (render thread):
+    ///     Late → LateDrawing, which stale reclaim leaves alone. Null (a stray) when no packet with that serial is held
+    ///     for it: draw nothing.</summary>
+    public FramePacket? TakeForLate(long serial) {
+        lock (_lock) {
+            foreach (Slot s in _slots) {
+                if ((s.Packet.Serial & 0xFFFF_FFFF) != serial) { continue; }
+                if (s.State != PacketState.Late) { break; }
+                s.State = PacketState.LateDrawing;
+                return s.Packet;
+            }
+            Strays++;
+            return null;
+        }
+    }
+
+    /// <summary>The World late callback is done with the packet it took (render thread): LateDrawing → <paramref
+    ///     name="next"/> (AfterPost: its callback follows in this frame; Overlay: this frame's Present; Free). Any other
+    ///     state is left alone (a stray). True when the packet is now held for a later pass.</summary>
+    public bool LateDone(FramePacket p, PacketState next) {
+        if (next is not (PacketState.AfterPost or PacketState.Overlay or PacketState.Free)) {
+            throw new ArgumentOutOfRangeException(nameof(next), next, "the late stage hands on to AfterPost, Overlay or Free");
+        }
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s == null || s.State != PacketState.LateDrawing) { Strays++; return false; }
+            if (next == PacketState.Free) { Free(s); return false; }
+            s.State = next;
+            return true;
+        }
+    }
+
     /// <summary>The AfterPost callback for the packet queued with <paramref name="serial"/> starts (render thread):
     ///     AfterPost → AfterPostDrawing, which stale reclaim leaves alone. Null (a stray) when no packet with that serial
     ///     is held for AfterPost (reclaimed and rented again, or its World callback has not run): draw nothing.</summary>
@@ -198,12 +248,13 @@ internal sealed class PacketPool {
         }
     }
 
-    /// <summary>Frees held packets (queued, held for AfterPost or for the Overlay layer) older than
+    /// <summary>Frees held packets (queued, held for the late, AfterPost or Overlay pass) older than
     ///     <see cref="STALE_FRAMES"/> (main thread, once per frame).</summary>
     public void ReclaimStale(long frame) {
         lock (_lock) {
             foreach (Slot s in _slots) {
-                if (s.State is PacketState.Queued or PacketState.AfterPost or PacketState.Overlay && frame - s.QueuedFrame >= STALE_FRAMES) {
+                if (s.State is PacketState.Queued or PacketState.Late or PacketState.AfterPost or PacketState.Overlay
+                    && frame - s.QueuedFrame >= STALE_FRAMES) {
                     Free(s);
                     Reclaimed++;
                 }

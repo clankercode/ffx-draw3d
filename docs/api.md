@@ -203,7 +203,7 @@ Three layers decide where in the frame a draw happens (`DrawStyle.Layer`, `TextS
 
 | Layer | When | Depth | For |
 |---|---|---|---|
-| `World` | with the world, before the game's post-processing (fades, blur and the pause darkening apply) | tested | shapes, lines, beams, markers |
+| `World` | with the world, before the game's post-processing (fades, blur and the pause darkening apply); depth-writing items before the game's water, the rest after it | tested | shapes, lines, beams, markers |
 | `AfterPost` | after post-processing (anti-aliasing, blur, bright), under the game's UI and screen fade; never writes depth (`TestWrite` acts as `Test`). With MSAA on, drawn with `World` | tested | text, labels, icons |
 | `Overlay` | over everything, the game's menus included, under mod windows (ImGui) | none: `Depth` is ignored | debug readouts that must stay readable |
 

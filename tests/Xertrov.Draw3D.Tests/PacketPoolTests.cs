@@ -358,6 +358,78 @@ public class PacketPoolTests {
         Assert.Equal(10_000, checkedCount);
         Assert.InRange(pool.Count, 1, 6);
     }
+    // ---- the World late stage (task 30): after the game's postTransparent water pass, before AfterPost ----
+
+    [Fact]
+    public void late_then_afterpost_then_overlay_in_frame_order() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        Assert.True(pool.HoldForLate(a));
+        Assert.Equal(PacketState.Late, pool.StateOf(a));
+        Assert.NotSame(a, pool.Rent());                       // held: never handed out
+        Assert.Same(a, pool.TakeForLate(Tok(a)));
+        Assert.Equal(PacketState.LateDrawing, pool.StateOf(a));
+        pool.ReclaimStale(5 + 10 * PacketPool.STALE_FRAMES);   // drawing: never reclaimed
+        Assert.Equal(PacketState.LateDrawing, pool.StateOf(a));
+        Assert.True(pool.LateDone(a, PacketState.AfterPost));
+        Assert.Same(a, pool.TakeForAfterPost(Tok(a)));
+        Assert.True(pool.AfterPostDone(a, keepForOverlay: true));
+        Assert.True(pool.BeginOverlay(a));
+        pool.OverlayDone(a);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void late_hands_on_to_overlay_or_frees() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        pool.HoldForLate(a);
+        pool.TakeForLate(Tok(a));
+        Assert.True(pool.LateDone(a, PacketState.Overlay));
+        Assert.Equal(PacketState.Overlay, pool.StateOf(a));
+        FramePacket b = pool.Rent();
+        pool.Queued(b, 6);
+        pool.TakeForRender(Tok(b));
+        pool.HoldForLate(b);
+        pool.TakeForLate(Tok(b));
+        Assert.False(pool.LateDone(b, PacketState.Free));
+        Assert.Equal(PacketState.Free, pool.StateOf(b));
+        Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void a_late_packet_whose_callback_never_ran_is_reclaimed_and_not_drawn_late() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        long serial = a.Serial;
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        pool.HoldForLate(a);
+        pool.ReclaimStale(5 + PacketPool.STALE_FRAMES);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(1, pool.Reclaimed);
+        Assert.Null(pool.TakeForLate(PacketPool.Serial(PacketPool.Token(serial))));   // the late callback: a stray
+        Assert.Equal(1, pool.Strays);
+    }
+
+    [Fact]
+    public void the_late_callback_needs_its_packet_held_for_late() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        Assert.Null(pool.TakeForLate(Tok(a)));                 // its World callback has not run: a stray, no draw
+        Assert.Equal(PacketState.Queued, pool.StateOf(a));
+        pool.TakeForRender(Tok(a));
+        pool.HoldForLate(a);
+        Assert.False(pool.LateDone(a, PacketState.Free));      // not taken by the late callback: a stray
+        Assert.Equal(PacketState.Late, pool.StateOf(a));
+        Assert.Throws<ArgumentOutOfRangeException>(() => pool.LateDone(a, PacketState.Queued));
+    }
 }
 
 public class BatchingTests {
@@ -367,10 +439,13 @@ public class BatchingTests {
         Count = 1, Texture = -1, Mesh = -1, Anchor = anchor, Centre = centre, Sequence = seq, Order = order, Tint = Color4.White,
     };
 
-    private static int[] Order(FramePacket p, Layer layer, Vector3 eye, params Vector3[] anchors) {
+    private static int[] Order(FramePacket p, Layer layer, Vector3 eye, params Vector3[] anchors) =>
+        Order(p, layer, eye, WorldPart.All, anchors);
+
+    private static int[] Order(FramePacket p, Layer layer, Vector3 eye, WorldPart part, params Vector3[] anchors) {
         var order = new int[p.ItemCount];
         var dist = new float[p.ItemCount];
-        int n = Batching.Order(p, layer, eye, anchors, order, dist);
+        int n = Batching.Order(p, layer, eye, anchors, order, dist, part);
         return order[..n];
     }
 
@@ -380,6 +455,25 @@ public class BatchingTests {
         items.CopyTo(p.Items, 0);
         p.ItemCount = items.Length;
         return p;
+    }
+
+    [Fact]
+    public void the_world_splits_into_depth_writing_early_and_the_rest_late() {
+        // task 30: depth-writing World items draw before the game's postTransparent water pass, the rest after it
+        DrawItem Depth(DepthMode d, int seq) {
+            DrawItem i = Item(Layer.World, BlendMode.Opaque, new Vector3(0, 0, seq), seq);
+            i.Key = i.Key with { Depth = d };
+            return i;
+        }
+        FramePacket p = Packet(
+            Depth(DepthMode.TestWrite, 0), Depth(DepthMode.Test, 1), Depth(DepthMode.XRay, 2), Depth(DepthMode.Always, 3),
+            Item(Layer.AfterPost, BlendMode.Alpha, new Vector3(0, 0, 5), 4));
+        Assert.Equal([0], Order(p, Layer.World, Vector3.Zero, WorldPart.Early));
+        Assert.Equal([1, 2, 3], Order(p, Layer.World, Vector3.Zero, WorldPart.Late));
+        Assert.Equal([0, 1, 2, 3], Order(p, Layer.World, Vector3.Zero, WorldPart.All).Order());   // all (grouped by state)
+        Assert.Equal([4], Order(p, Layer.AfterPost, Vector3.Zero, WorldPart.Early));   // other layers: no split
+        Assert.True(Batching.Has(p, Layer.World, WorldPart.Late));
+        Assert.False(Batching.Has(Packet(Depth(DepthMode.TestWrite, 0)), Layer.World, WorldPart.Late));
     }
 
     [Fact]
@@ -431,4 +525,5 @@ public class BatchingTests {
         Batching.Order(p, Layer.AfterPost, Vector3.Zero, [], order, dist);
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
 }
