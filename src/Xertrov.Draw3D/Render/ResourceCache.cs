@@ -13,6 +13,10 @@ internal sealed unsafe class ResourceCache : IResourceFactory {
     private readonly BlockingCollection<Action<Device>> _jobs = new();
     private readonly ManualResetEventSlim _attached = new();
     private readonly Action<string> _log;
+    private readonly object _gate = new();
+    private readonly HashSet<ResourceHandle> _waiting = [];
+    private readonly ManualResetEventSlim _enabled = new(true);
+    private string? _shutdown;
     private nint _device;
     private bool _wicReady;
     private int _pending;
@@ -25,39 +29,88 @@ internal sealed unsafe class ResourceCache : IResourceFactory {
 
     /// <summary>Called exactly once, once the backend initialises successfully. There is no Fahrenheit unload.</summary>
     public void Attach(void* device) {
-        Com.AddRef(device);
-        _device = (nint)device;
-        _attached.Set();
-    }
-
-    private void Load() {
-        try { Wic.EnterMta(); _wicReady = true; }
-        catch (Exception e) { _log($"WIC unavailable: {e.Message}"); }
-        try {
-            _attached.Wait();
-            Device device = new((void*)_device);
-            foreach (Action<Device> job in _jobs.GetConsumingEnumerable()) { job(device); }
-        } finally {
-            if (_wicReady) { Wic.LeaveMta(); }
-            Com.Release((void*)_device);
+        lock (_gate) {
+            if (_shutdown != null) { return; }
+            Com.AddRef(device);
+            _device = (nint)device;
+            _attached.Set();
         }
     }
 
+    public void SetEnabled(bool enabled) {
+        lock (_gate) {
+            if (_shutdown != null) { return; }
+            if (enabled) { _enabled.Set(); } else { _enabled.Reset(); }
+        }
+    }
+
+    public void Shutdown(string reason) {
+        lock (_gate) {
+            if (_shutdown != null) { return; }
+            _shutdown = "draw3d renderer unavailable: " + reason;
+            foreach (ResourceHandle handle in _waiting) { handle.Fail(_shutdown); }
+            _jobs.CompleteAdding();
+            _attached.Set();
+            _enabled.Set();
+        }
+    }
+
+    private void Load() {
+        try { LoadJobs(); }
+        catch (Exception e) {
+            Shutdown(e.Message);
+            try { _log("resource loader stopped: " + e.Message); }
+            catch (Exception) { /* diagnostic failure must not terminate the game */ }
+        } finally {
+            while (_jobs.TryTake(out _)) { }
+            lock (_gate) { _waiting.Clear(); Volatile.Write(ref _pending, 0); }
+        }
+    }
+
+    private void LoadJobs() {
+        try {
+            try { Wic.EnterMta(); _wicReady = true; }
+            catch (Exception e) { _log($"WIC unavailable: {e.Message}"); }
+            _attached.Wait();
+            Device device = new((void*)_device);
+            foreach (Action<Device> job in _jobs.GetConsumingEnumerable()) {
+                _enabled.Wait();
+                if (Volatile.Read(ref _shutdown) != null) { break; }
+                job(device);
+            }
+        } finally {
+            try { if (_wicReady) { Wic.LeaveMta(); } }
+            finally { Com.Release((void*)_device); }
+        }
+    }
+
+    private bool Unavailable(ResourceHandle handle) {
+        string? reason = Volatile.Read(ref _shutdown);
+        if (reason == null) { return false; }
+        handle.Fail(reason);
+        return true;
+    }
+
     private void Add(string label, ResourceHandle handle, Action<Device> work) {
-        Interlocked.Increment(ref _pending);
-        _jobs.Add(device => {
-            try { if (!handle.Disposed) { work(device); } }
-            catch (Exception e) { Fail(label, handle, e); }
-            finally { Interlocked.Decrement(ref _pending); }
-        });
+        lock (_gate) {
+            if (Unavailable(handle)) { return; }
+            _waiting.Add(handle);
+            Interlocked.Increment(ref _pending);
+            _jobs.Add(device => {
+                try { if (!handle.Disposed && !Unavailable(handle)) { work(device); } }
+                catch (Exception e) { Fail(label, handle, e); }
+                finally { lock (_gate) { _waiting.Remove(handle); Interlocked.Decrement(ref _pending); } }
+            });
+        }
     }
 
     private void Fail(string label, ResourceHandle handle, Exception error) {
-        if (handle.Fail(error.Message)) { _log($"{label}: {error.Message}"); }
+        if (!Unavailable(handle) && handle.Fail(error.Message)) { _log($"{label}: {error.Message}"); }
     }
 
     public IDraw3DTexture LoadTexture(string owner, string folder, string path, TextureOptions options) {
         var texture = new TextureHandle(options);
+        if (Unavailable(texture)) { return texture; }
         string label = $"{owner} texture '{path}'";
         try {
             string full = ResourcePaths.Resolve(folder, path);
@@ -68,6 +121,7 @@ internal sealed unsafe class ResourceCache : IResourceFactory {
 
     public IDraw3DTexture CreateTexture(string owner, TextureData data) {
         var texture = new TextureHandle(data.Options);
+        if (Unavailable(texture)) { return texture; }
         string label = $"{owner} memory texture";
         try {
             Image.ValidateSize(data.Width, data.Height);
@@ -81,6 +135,7 @@ internal sealed unsafe class ResourceCache : IResourceFactory {
     public IDraw3DMesh CreateMesh(string owner, MeshData data) {
         ArgumentNullException.ThrowIfNull(data);
         var mesh = new MeshHandle(data.Topology);
+        if (Unavailable(mesh)) { return mesh; }
         string label = $"{owner} mesh";
         try {
             if (data.Positions.Length > PreparedMesh.MaxPositions || data.Indices.Length > PreparedMesh.MaxIndices ||
@@ -99,21 +154,39 @@ internal sealed unsafe class ResourceCache : IResourceFactory {
         if (extension is not (".dds" or ".png" or ".tga" or ".jpg" or ".jpeg" or ".bmp")) {
             throw new InvalidDataException("expected DDS, PNG, TGA, JPEG or BMP");
         }
-        const int inputLimit = 256 * 1024 * 1024 + 1024 * 1024;
-        using var input = File.OpenRead(path);
-        if (input.Length > inputLimit) { throw new InvalidDataException("image file exceeds 257 MiB"); }
-        int w, h;
-        byte[] raw;
+        if (extension == ".dds") {
+            using FileStream input = OpenImage(path);
+            return Dds.Decode(ReadFile(input), options.NoMips);
+        }
+        byte[] raw = DecodePixels(path, extension, out int w, out int h);
+        return CpuMips.Build(w, h, raw, options);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private byte[] DecodePixels(string path, string extension, out int w, out int h) {
+        using FileStream input = OpenImage(path);
         if (extension is ".jpg" or ".jpeg" or ".bmp") {
             if (!_wicReady) { throw new InvalidDataException("WIC unavailable on loader thread"); }
-            raw = Wic.Decode(path, out w, out h);
-        } else {
-            byte[] bytes = new byte[(int)input.Length];
-            input.ReadExactly(bytes);
-            if (extension == ".dds") { return Dds.Decode(bytes, options.NoMips); }
-            raw = extension == ".png" ? Png.Decode(bytes, out w, out h) : Tga.Decode(bytes, out w, out h);
+            return Wic.Decode(path, out w, out h);
         }
-        return CpuMips.Build(w, h, raw, options);
+        byte[] bytes = ReadFile(input);
+        return extension == ".png" ? Png.Decode(bytes, out w, out h) : Tga.Decode(bytes, out w, out h);
+    }
+
+    private static FileStream OpenImage(string path) {
+        FileStream input = File.OpenRead(path);
+        try {
+            if (input.Length > 130 * 1024 * 1024) { throw new InvalidDataException("image file exceeds 130 MiB"); }
+            return input;
+        } catch { input.Dispose(); throw; }
+    }
+
+    private static byte[] ReadFile(FileStream input) {
+        long length = input.Length;
+        if (length > 130 * 1024 * 1024) { throw new InvalidDataException("image file exceeds 130 MiB"); }
+        byte[] bytes = new byte[(int)length];
+        input.ReadExactly(bytes);
+        return bytes;
     }
 
     private static void UploadTexture(Device device, TextureHandle handle, Image image) {

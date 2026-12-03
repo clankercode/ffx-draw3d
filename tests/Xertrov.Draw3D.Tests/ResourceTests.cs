@@ -36,7 +36,7 @@ public sealed class ResourceTests {
             pool.ReclaimStale(32);
             Assert.Equal(0, stub.Releases);
             pool.ReclaimStale(33);
-        } else { pool.Rendered(packet); }
+        } else { Assert.Same(packet, pool.TakeForRender(packet.Serial)); pool.Rendered(packet); }
         Assert.Equal(1, stub.Releases);
     }
 
@@ -92,6 +92,78 @@ public sealed class ResourceTests {
     public void mesh_rejects_out_of_range_indices(int invalid) {
         var data = new MeshData { Positions = new Vector3[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY }, Indices = new[] { 0, 1, invalid } };
         Assert.Throws<ArgumentException>(() => PreparedMesh.Build(data));
+    }
+
+    [Fact]
+    public void terminal_failure_prevents_an_inflight_upload_from_publishing() {
+        using var texture = new TextureHandle(default);
+        Assert.True(texture.Fail("draw3d renderer unavailable: test failure"));
+        var payload = new Payload();
+        texture.Publish(payload, 1, 1);
+        Assert.Equal("draw3d renderer unavailable: test failure", texture.Error);
+        Assert.False(texture.IsReady);
+        Assert.Equal(1, payload.Releases);
+    }
+
+    [Fact]
+    public void late_callback_cannot_release_a_new_generations_texture() {
+        using var tex = new TextureHandle(default);
+        var payload = new Payload(); tex.Publish(payload, 1, 1);
+        var pool = new PacketPool(); var p = pool.Rent();
+        long old = p.Serial;
+        Assert.Equal(0, ResourceIds.Shared.TextureId(p, tex)); pool.Queued(p, 10);
+        pool.ReclaimStale(13); Assert.Same(p, pool.Rent());
+        Assert.Equal(0, ResourceIds.Shared.TextureId(p, tex)); pool.Queued(p, 13);
+        tex.Dispose(); Assert.Null(pool.TakeForRender(old)); Assert.Equal(0, payload.Releases);
+        Assert.Same(p, pool.TakeForRender(p.Serial)); pool.Rendered(p); Assert.Equal(1, payload.Releases);
+    }
+
+    [Fact]
+    public void overlay_drawing_holds_texture_through_stale_reclaim() {
+        using var tex = new TextureHandle(default);
+        var payload = new Payload(); tex.Publish(payload, 1, 1);
+        var pool = new PacketPool(); var p = pool.Rent();
+        Assert.Equal(0, ResourceIds.Shared.TextureId(p, tex)); pool.Queued(p, 10);
+        Assert.Same(p, pool.TakeForRender(p.Serial)); Assert.True(pool.HoldForOverlay(p));
+        Assert.True(pool.BeginOverlay(p)); tex.Dispose(); pool.ReclaimStale(100);
+        Assert.Equal(0, payload.Releases); pool.OverlayDone(p); Assert.Equal(1, payload.Releases);
+    }
+
+    [Fact]
+    public void point_ignores_loading_and_ready_style_textures() {
+        using var tex = new TextureHandle(default);
+        var r = new Recorder(); var p = new FramePacket();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, ResourceIds.Shared, 0);
+        var style = new DrawStyle { Texture = tex, Softness = 0.5f };
+        r.Point(new Vector3(1, 2, 3), style);
+        Assert.Equal(1, p.ItemCount);
+        tex.Publish(new Payload(), 1, 1);
+        r.Point(new Vector3(3, 2, 1), style);
+        Assert.Empty(p.Textures);
+        Assert.Equal(-1, p.Items[0].Texture);
+        Assert.Equal(0.5f, p.Items[0].Softness);
+    }
+
+    [Fact]
+    public void retained_anchored_mesh_ignores_object_translation() {
+        var r = new FrameBuilder { Resources = ResourceIds.Shared };
+        using var c = r.CreateContext("test", "");
+        using var scene = c.CreateScene();
+        using var mesh = new MeshHandle(MeshTopology.Triangles);
+        mesh.Complete(new MeshPayload());
+        using var item = scene.Add(f => {
+            f.PushAnchor(Anchor.Player()); f.Mesh(mesh, Matrix4x4.CreateTranslation(2, 0, 0), default); f.PopAnchor();
+        });
+        item.Transform = Matrix4x4.CreateScale(3) * Matrix4x4.CreateTranslation(10, 0, 0);
+        var p = new FramePacket(); r.Build(p, Recorder.NullCamera.Instance, default);
+        Assert.Equal(1, p.ItemCount); Assert.Equal(0, p.Items[0].Anchor);
+        Assert.Equal(new Vector3(6, 0, 0), p.Items[0].Transform.Translation);
+        p.Reset();
+    }
+
+    private sealed class MeshPayload : IMeshPayload {
+        public PreparedMesh Geometry => throw new NotSupportedException();
+        public void Dispose() { }
     }
 
     private sealed class Payload : IDisposable {

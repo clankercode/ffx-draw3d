@@ -25,3 +25,41 @@ change.
 - `Beam(from, to, width, fromColor, toColor, style)`: a camera-facing strip with a colour gradient (glows with
   additive blend and `Softness`). `DrawStyle.Softness` now also fades lines and beams across their width.
 - Fixed: `Lines(span)` drew each line in its first vertex's colour; it now shades to the second's.
+- `LabelStyle` plate fields for name tags: `PlateTop`/`PlateBottom` (gradient), `Border`, `Stripe`, `CornerPx`,
+  `BorderPx`, `StripePx`, `PaddingPx`, `SecondLine` and `SecondLineStyle`; `IDraw3D.MeasureText` and
+  `IDraw3D.MeasureLabel` (draw3d pixels, any thread).
+- Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with
+  the x-ray hidden pass like the text.
+- `LineVertex.Color`, `PointVertex.Color` and `BillboardInstance.Color` are `Color4?`: null takes the style's colour
+  (before, a vertex without a colour was transparent black and drew nothing).
+- The built-in font covers Latin-1 (U+00A0..U+00FF: accented names), as the design promised.
+- Fixed: wire capsule caps bulged into the body; a rejected middle point could give an item a NaN sort centre; a
+  source that threw kept its dropped/rejected counts; `Lines(span)` with an odd count now counts the unpaired vertex
+  as rejected.
+- Anchors follow the drawn model (the character's first drawn instance): under a frame-rate unlocker they move with
+  the interpolated model between ticks instead of stepping at 30 Hz half a step ahead of it.
+- `IDraw3DCamera.CutIndex`: counts camera cuts. `SceneKind.Battle` now covers the whole battle (load, fight with
+  summons and overdrives, closing camera, fanfare and fade); it was Field3D from the battle's end status on.
+- The `enabled` setting applies live (F7, no restart): off reports `Disabled`, builds and queues nothing and skips
+  frame sources, while `Camera` stays current; on returns to `Ready`.
+- The `Overlay` layer draws: over the game's UI and menus, under mod windows, with no depth test, inside the picture's
+  rectangle of the window (an ImGui draw-list callback in Fahrenheit's Present; no back-buffer reference is kept).
+  It used to be recorded and never drawn. `TextStyle.Layer` puts text and labels on any layer.
+- `IDraw3DCamera.OutputRect` is in window pixels (it was letterboxed into the 3D target's size).
+- Fixed: a render callback that ran after its packet was reclaimed could free the packet while it was queued again
+  (the callback's token is now the packet's serial; the pool ignores a stale one, and a packet being drawn is never
+  reclaimed; no GC handle per frame); a source that threw could leave an earlier source's merged item covering
+  vertices it no longer had (items never merge across sources).
+- The debug readout (`debug.hud`): a small window with draw3d's status, the frame's items, vertices, draw calls and
+  anchors, dropped/rejected draws and faults, the packet pool and the Overlay layer, and one line per frame source and
+  retained scene with its build time.
+- The debug readout shows the frame's costs: build time on the game thread, draw and overlay time on the render thread.
+- Faster drawing: circles, discs, spheres, cylinders, cones and capsules reuse cached sine and cosine tables (the same
+  points as before), line segments are written in place, repeated anchors are found at once, and the render thread
+  skips state and constant updates an item shares with the one before it. The stress case (10 000 separate lines and
+  1 000 shapes) records in about half the time.
+- `dev.stress` (dev setting): the design's cost case, 10 000 lines and 1 000 shapes around the player, alternating
+  every 5 seconds between separate `Line` calls and one `Lines(span)` call, for the debug readout's timings.
+- Fixed: after a window resize, the Overlay layer could be placed for the old window size for a frame (off to the
+  side, or off the screen); it now fits the picture into the back buffer it draws to. The readout's overlay counter
+  says "superseded" for packets a newer frame replaced before a Present (not a loss).

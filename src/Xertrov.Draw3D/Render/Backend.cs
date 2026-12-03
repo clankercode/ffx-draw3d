@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
 using Xertrov.Draw3D.Geometry;
@@ -12,7 +13,7 @@ namespace Xertrov.Draw3D.Render;
 /// <summary>Draws a <see cref="FramePacket"/> on the render thread inside the game's 3D pass (design 7). Called only
 ///     from the 0x2c render callback, so every D3D11 context call happens on the thread that owns the immediate
 ///     context. Any exception disables the backend for the session (the caller logs it once).</summary>
-internal sealed unsafe class Backend : IDisposable {
+internal sealed unsafe partial class Backend : IDisposable {
     private Device _device;
     private Context _ctx;
     private Pipelines? _pipes;
@@ -61,22 +62,23 @@ internal sealed unsafe class Backend : IDisposable {
     }
 
     /// <summary>Draws the packet's World-layer items (and, until the AfterPost hook lands in M3, its AfterPost items
-    ///     too, after them). Saves and restores every state it touches.</summary>
+    ///     too, after them). Saves and restores every state it touches. Returns whether the packet has Overlay items
+    ///     to draw in this frame's Present (<see cref="DrawOverlay"/>); their vertices stay in the rings until then.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public void Draw(FramePacket p) {
-        if (p.ItemCount == 0 || !p.Camera.IsValid) { return; }
+    public bool Draw(FramePacket p) {
+        if (p.ItemCount == 0 || !p.Camera.IsValid) { return false; }
         SavedState saved;
         StateGuard.Save(_ctx, &saved);
         try {
             Viewport(out Vector2 size);
             Game.Targets.ReportTarget(size);
-            if (size.X >= 1 && size.Y >= 1) {
-                Upload(p, out int lineBase, out int quadBase, out int triBase);
-                SetFrame(p, size);
-                LastDraws = 0;
-                DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
-                DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
-            }
+            if (size.X < 1 || size.Y < 1) { return false; }
+            Upload(p, out int lineBase, out int quadBase, out int triBase);
+            SetFrame(p, size);
+            LastDraws = 0;
+            DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
+            DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
+            return KeepOverlay(p, lineBase, quadBase, triBase);
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }
@@ -140,6 +142,7 @@ internal sealed unsafe class Backend : IDisposable {
         }
         int n = Batching.Order(p, layer, p.Camera.Eye, new ReadOnlySpan<Vector3>(anchors, p.AnchorCount), _orderBuf, _distBuf);
         StreamKind bound = (StreamKind)255;
+        _set = default;
         for (int k = 0; k < n; k++) {
             ref DrawItem item = ref p.Items[_orderBuf[k]];
             int vbase = item.Key.Stream switch { StreamKind.Lines => lineBase, StreamKind.Quads => quadBase, StreamKind.Triangles => triBase, _ => -1 };
@@ -153,6 +156,16 @@ internal sealed unsafe class Backend : IDisposable {
             DrawItemNow(p, ref item, vbase);
         }
     }
+
+    /// <summary>What the last item of this pass set (pixel shader, blend, depth, raster, item constants), so an item
+    ///     with the same state skips those calls: a scene of alternating shapes repeats two or three states.</summary>
+    private struct BoundState {
+        public void* Ps, Blend, Depth, Raster;
+        public ItemConstants Constants;
+        public bool HasConstants;
+    }
+
+    private BoundState _set;
 
     private void BindStream(StreamKind s) {
         Pipelines pp = _pipes!;
@@ -195,12 +208,19 @@ internal sealed unsafe class Backend : IDisposable {
             Extra = new Vector4(k.Shader == ShaderKind.Text ? 0f : BitConverter.UInt32BitsToSingle(item.Param),
                                 mesh != null ? item.Anchor : item.PixelClamp.X, mesh != null ? -1f : item.PixelClamp.Y,
                                 item.Texture >= 0 ? alphaMode : item.Softness),
+            Accent = Unpack(item.Accent),
+            Shape = item.Shape,
         };
-        _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
-        _ctx.PSSetShader(pp.Pixel(k.Stream, k.Shader), null, 0);
-        _ctx.OMSetBlendState(pp.Blend(k.Blend), null, 0xFFFFFFFF);
-        _ctx.OMSetDepthStencilState(pp.Depth(k.Depth, k.Pass), 0);
-        _ctx.RSSetState(pp.Raster(k.Cull));
+        if (!_set.HasConstants || !Same(ic, _set.Constants)) {
+            _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
+            _set.Constants = ic;
+            _set.HasConstants = true;
+        }
+        void* ps = pp.Pixel(k.Stream, k.Shader), blend = pp.Blend(k.Blend), depth = pp.Depth(k.Depth, k.Pass), raster = pp.Raster(k.Cull);
+        if (ps != _set.Ps) { _ctx.PSSetShader(ps, null, 0); _set.Ps = ps; }
+        if (blend != _set.Blend) { _ctx.OMSetBlendState(blend, null, 0xFFFFFFFF); _set.Blend = blend; }
+        if (depth != _set.Depth) { _ctx.OMSetDepthStencilState(depth, 0); _set.Depth = depth; }
+        if (raster != _set.Raster) { _ctx.RSSetState(raster); _set.Raster = raster; }
         if (mesh != null) { DrawMesh(mesh); return; }
         if (k.Stream == StreamKind.Triangles) {
             _ctx.Draw((uint)item.Count, (uint)(vbase + item.First));
@@ -247,6 +267,10 @@ internal sealed unsafe class Backend : IDisposable {
         _ctx.DrawIndexed(mesh.Count, 0, 0);
         LastDraws++;
     }
+
+    /// <summary>Bitwise equality of two item constant blocks (NaN-safe, unlike field-wise ==).</summary>
+    private static bool Same(in ItemConstants a, in ItemConstants b) =>
+        MemoryMarshal.AsBytes(new ReadOnlySpan<ItemConstants>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<ItemConstants>(in b)));
 
     private static Vector4 Unpack(uint rgba) =>
         new((rgba & 0xFF) / 255f, ((rgba >> 8) & 0xFF) / 255f, ((rgba >> 16) & 0xFF) / 255f, (rgba >> 24) / 255f);

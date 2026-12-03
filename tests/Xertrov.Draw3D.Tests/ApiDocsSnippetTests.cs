@@ -10,7 +10,7 @@ namespace Xertrov.Draw3D.Tests;
 public class ApiDocsSnippetTests {
     private const string CSHARP = "```csharp", XML = "```xml";
 
-    private static string Repo() {
+    internal static string Repo() {
         string dir = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(dir, "Xertrov.Draw3D.slnx"))) { dir = Path.GetDirectoryName(dir)!; }
         return dir;

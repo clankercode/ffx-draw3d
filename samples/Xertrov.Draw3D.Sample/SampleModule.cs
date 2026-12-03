@@ -57,7 +57,7 @@ public sealed partial class SampleModule : FhModule {
 
     public override void render_imgui() {
         if (_settings?.readout.get() != true) { return; }
-        if (_started) { _readout = readout_line(); }   // typed, in Draw.cs; the fallback below names no draw3d type
+        if (_started) { _readout = readout_line() + "  " + measure_line(); }   // typed, in Draw.cs; the fallback below names no draw3d type
         ImDrawListPtr dl = ImGui.GetForegroundDrawList();
         dl.AddText(new Vector2(12, 12), 0xFFFFFFFF, _readout);
     }

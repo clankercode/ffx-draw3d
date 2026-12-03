@@ -12,7 +12,7 @@ internal static class Tga {
         Image.ValidateSize(width, height);
         int inOffset = 18 + data[0], stride = data[16] / 8, total = width * height;
         bool rle = data[2] == 10, right = (data[17] & 0x10) != 0, top = (data[17] & 0x20) != 0;
-        if (inOffset > data.Length || (!rle && data.Length - inOffset < total * stride)) { throw new InvalidDataException("truncated TGA"); }
+        if (inOffset > data.Length || data.Length - inOffset < (rle ? ((total + 127) / 128) * (stride + 1) : total * stride)) { throw new InvalidDataException("truncated TGA"); }
         byte[] pixels = new byte[total * 4];
         int i = 0;
         while (i < total) {

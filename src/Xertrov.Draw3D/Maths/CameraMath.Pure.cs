@@ -21,6 +21,8 @@ internal readonly record struct CameraSnapshot {
     public Vector2 TargetSize { get; init; }
     public SceneKind Kind { get; init; }
     public long Frame { get; init; }
+    /// <summary><see cref="CameraCuts.Index"/> after this frame.</summary>
+    public long CutIndex { get; init; }
     public bool IsValid { get; init; }
 
     /// <summary>A snapshot from a game view-projection: fills the derived fields.</summary>

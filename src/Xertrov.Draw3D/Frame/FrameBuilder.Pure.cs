@@ -325,7 +325,7 @@ internal sealed class FrameBuilder {
             }
             bool identity = t.IsIdentity;
             int lineBase = target.LineCount / 4, quadBase = target.QuadCount / 4, triBase = target.TriCount;
-            Span<int> anchorMap = src.AnchorCount <= 64 ? stackalloc int[src.AnchorCount] : new int[src.AnchorCount];
+            Span<int> anchorMap = stackalloc int[Recorder.MAX_ANCHORS];   // the table never holds more (no per-frame allocation)
             int anchorsBefore = target.AnchorCount;
             for (int i = 0; i < src.AnchorCount; i++) {
                 anchorMap[i] = AnchorSlot(target, src.Anchors[i]);
@@ -374,7 +374,9 @@ internal sealed class FrameBuilder {
                 if (item.Mesh >= 0) {
                     item.Mesh = ids?.MeshId(target, (IDraw3DMesh)src.Meshes[item.Mesh]) ?? -1;
                     if (item.Mesh < 0) { continue; }
-                    item.Transform *= t;
+                    Matrix4x4 meshTransform = t;
+                    if (item.Anchor >= 0) { meshTransform.Translation = Vector3.Zero; }
+                    item.Transform *= meshTransform;
                 }
                 bool anchored = item.Anchor >= 0;
                 item.Anchor = anchored ? anchorMap[item.Anchor] : -1;

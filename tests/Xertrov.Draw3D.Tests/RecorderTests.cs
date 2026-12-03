@@ -2,6 +2,7 @@ using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
 using Xertrov.Draw3D.Geometry;
+using Xertrov.Draw3D.Text;
 using Xunit;
 
 namespace Xertrov.Draw3D.Tests;
@@ -394,6 +395,31 @@ public class RecorderTests {
     }
 
     [Fact]
+    public void overlay_draws_never_depth_test_and_have_no_xray_pass() {
+        (Recorder r, FramePacket p) = New();
+        r.Line(A, B, new DrawStyle { Layer = Layer.Overlay, Depth = DepthMode.XRay });
+        Assert.Equal(1, p.ItemCount);   // no hidden pass
+        Assert.Equal(DepthMode.Always, p.Items[0].Key.Depth);
+        r.Line(A, B, new DrawStyle { Layer = Layer.Overlay, Depth = DepthMode.TestWrite });
+        Assert.Equal(1, p.ItemCount);   // same state as the first: merged into it
+        Assert.Equal(2, p.Items[0].Count);
+        Assert.Equal(DepthMode.Always, p.Items[0].Key.Depth);
+    }
+
+    [Fact]
+    public void text_and_labels_take_the_text_style_layer() {
+        (Recorder r, FramePacket p) = New();
+        r.Text(A, "hi", new TextStyle { Layer = Layer.Overlay, Background = Color4.Black });
+        Assert.All(p.Items.AsSpan(0, p.ItemCount).ToArray(), i => Assert.Equal(Layer.Overlay, i.Key.Layer));
+        int before = p.ItemCount;
+        r.Label(A, "tag", new LabelStyle { Text = new TextStyle { Layer = Layer.Overlay }, SecondLine = "two" });
+        Assert.True(p.ItemCount - before >= 4);   // leader, plate, two lines
+        for (int i = before; i < p.ItemCount; i++) { Assert.Equal(Layer.Overlay, p.Items[i].Key.Layer); }
+        r.Text(A, "default");
+        Assert.Equal(Layer.AfterPost, p.Items[p.ItemCount - 1].Key.Layer);
+    }
+
+    [Fact]
     public void label_records_leader_plate_and_text_above_the_anchor() {
         (Recorder r, FramePacket p) = New();
         r.Label(A, "Tidus");
@@ -402,6 +428,120 @@ public class RecorderTests {
         Assert.All(p.Quads[..p.QuadCount], q => Assert.True(q.Offset.Y <= 0.001f));   // everything above the point
         r.Label(A, "Tidus", new LabelStyle { NoLeader = true });
         Assert.Equal(5, p.ItemCount);
+    }
+
+    private static (Vector2 min, Vector2 max) Bounds(ReadOnlySpan<QuadVert> q) {
+        Vector2 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (QuadVert v in q) { min = Vector2.Min(min, v.Offset); max = Vector2.Max(max, v.Offset); }
+        return (min, max);
+    }
+
+    private static int ItemOf(FramePacket p, ShaderKind shader, int nth = 0) {
+        for (int i = 0; i < p.ItemCount; i++) { if (p.Items[i].Key.Shader == shader && nth-- == 0) { return i; } }
+        return -1;
+    }
+
+    [Fact]
+    public void label_plate_fields_shape_the_plate() {
+        (Recorder r, FramePacket p) = New();
+        r.Label(A, "Tidus", new LabelStyle {
+            PlateTop = Color4.Red, PlateBottom = Color4.Blue, Border = Color4.Green, BorderPx = 2, CornerPx = 0,
+            Stripe = Color4.Yellow, StripePx = 4,
+        });
+        int plate = ItemOf(p, ShaderKind.Plate);
+        DrawItem item = p.Items[plate];
+        ReadOnlySpan<QuadVert> q = p.Quads.AsSpan(item.First * 4, 4);
+        float top = Bounds(q).min.Y;
+        foreach (QuadVert v in q) { Assert.Equal(v.Offset.Y == top ? Color4.Red.ToRgba8() : Color4.Blue.ToRgba8(), v.Rgba); }
+        Assert.Equal(Color4.Green.ToRgba8(), item.Param);                  // the border colour
+        Assert.Equal(Color4.Yellow.ToRgba8(), item.Accent);                // the stripe colour
+        Assert.Equal(new Vector4(0, 2, 4, 0), item.Shape);                 // corner, border, stripe (px)
+    }
+
+    [Fact]
+    public void label_defaults_keep_the_dark_rounded_plate() {
+        (Recorder r, FramePacket p) = New();
+        r.Label(A, "Tidus");
+        DrawItem item = p.Items[ItemOf(p, ShaderKind.Plate)];
+        Assert.Equal(0u, item.Param);                                       // no border
+        Assert.Equal(0u, item.Accent);                                      // no stripe
+        Assert.Equal(new Vector4(LabelLayout.CORNER_PX, 0, 0, 0), item.Shape);
+        Assert.All(p.Quads.AsSpan(item.First * 4, 4).ToArray(), v => Assert.Equal(p.Quads[item.First * 4].Rgba, v.Rgba));
+        r.Text(A, "plain", new TextStyle { Background = Color4.Black });  // a text background is a rounded plate too
+        Assert.Equal(new Vector4(LabelLayout.CORNER_PX, 0, 0, 0), p.Items[ItemOf(p, ShaderKind.Plate, 1)].Shape);
+    }
+
+    [Fact]
+    public void label_second_line_sits_under_the_first_and_smaller() {
+        (Recorder r, FramePacket p) = New();
+        r.Label(A, "Tidus", new LabelStyle { SecondLine = "Lv 12" });
+        int first = ItemOf(p, ShaderKind.Text), second = ItemOf(p, ShaderKind.Text, 1);
+        Assert.True(second > first);
+        (Vector2 min1, Vector2 max1) = Bounds(p.Quads.AsSpan(p.Items[first].First * 4, p.Items[first].Count * 4));
+        (Vector2 min2, Vector2 max2) = Bounds(p.Quads.AsSpan(p.Items[second].First * 4, p.Items[second].Count * 4));
+        Assert.True(min2.Y >= max1.Y - 4, $"{min2.Y} under {max1.Y}");
+        Assert.True(max2.Y - min2.Y < max1.Y - min1.Y);                    // 0.8 x the size by default
+        // the plate holds both lines
+        (Vector2 pmin, Vector2 pmax) = Bounds(p.Quads.AsSpan(p.Items[ItemOf(p, ShaderKind.Plate)].First * 4, 4));
+        Assert.True(pmin.Y <= min1.Y && pmax.Y >= max2.Y);
+        // its colour defaults to the first line's, dimmed
+        Color4 c = Color4.Rgba(1, 1, 1, 0.75f);
+        Assert.Equal(c.ToRgba8(), p.Quads[p.Items[second].First * 4].Rgba);
+    }
+
+    [Fact]
+    public void label_measure_matches_the_drawn_plate() {
+        var styles = new[] {
+            new LabelStyle(),
+            new LabelStyle { SecondLine = "second line, longer", Stripe = Color4.Cyan, PaddingPx = new Vector2(10, 4) },
+            new LabelStyle { Text = new TextStyle { SizePx = 11, Align = TextAlign.Left }, PaddingPx = Vector2.Zero },
+        };
+        foreach (LabelStyle st in styles) {
+            (Recorder r, FramePacket p) = New();
+            r.Label(A, "Tidus", st);
+            (Vector2 min, Vector2 max) = Bounds(p.Quads.AsSpan(p.Items[ItemOf(p, ShaderKind.Plate)].First * 4, 4));
+            Vector2 measured = LabelLayout.Compute(BitmapFont.Default, "Tidus", st).PlateSize;
+            Assert.Equal(max.X - min.X, measured.X, 3);
+            Assert.Equal(max.Y - min.Y, measured.Y, 3);
+        }
+        // no padding: the plate is the text block (plus the stripe)
+        Vector2 block = TextLayout.Measure(BitmapFont.Default, "Tidus", 18);
+        Assert.Equal(block, LabelLayout.Compute(BitmapFont.Default, "Tidus", new LabelStyle { PaddingPx = Vector2.Zero }).PlateSize);
+        Assert.Equal(block + new Vector2(5, 0),
+            LabelLayout.Compute(BitmapFont.Default, "Tidus", new LabelStyle { PaddingPx = Vector2.Zero, Stripe = Color4.Red, StripePx = 5 }).PlateSize);
+    }
+
+    [Fact]
+    public void label_align_left_starts_the_plate_at_the_anchor_and_the_leader_reaches_it() {
+        (Recorder r, FramePacket p) = New();
+        r.Label(A, "Tidus", new LabelStyle { Text = new TextStyle { Align = TextAlign.Left } });
+        DrawItem plate = p.Items[ItemOf(p, ShaderKind.Plate)];
+        (Vector2 min, Vector2 max) = Bounds(p.Quads.AsSpan(plate.First * 4, 4));
+        Assert.Equal(0f, min.X, 3);
+        (Vector2 lmin, _) = Bounds(p.Quads.AsSpan(p.Items[0].First * 4, 4));   // the leader, first
+        Assert.Equal(max.Y, lmin.Y, 3);
+    }
+
+    [Fact]
+    public void label_with_a_clear_plate_and_no_frame_draws_no_plate() {
+        (Recorder r, FramePacket p) = New();
+        r.Label(A, "Tidus", new LabelStyle { PlateTop = Color4.Transparent, NoLeader = true });
+        Assert.Equal(-1, ItemOf(p, ShaderKind.Plate));
+        r.Label(A, "Tidus", new LabelStyle { PlateTop = Color4.Transparent, Border = Color4.White, NoLeader = true });
+        Assert.NotEqual(-1, ItemOf(p, ShaderKind.Plate));                   // a border alone is a plate
+    }
+
+    [Fact]
+    public void label_bad_numbers_fall_back_to_defaults() {
+        LabelGeometry g = LabelLayout.Compute(BitmapFont.Default, "x", new LabelStyle {
+            CornerPx = float.NaN, BorderPx = float.PositiveInfinity, Border = Color4.White, StripePx = -3, Stripe = Color4.Red,
+            PaddingPx = new Vector2(float.NaN, -2), LiftPx = float.NaN,
+        });
+        Assert.Equal(LabelLayout.CORNER_PX, g.Corner);
+        Assert.Equal(LabelLayout.BORDER_PX, g.Border);
+        Assert.Equal(LabelLayout.STRIPE_PX, g.Stripe);
+        Assert.True(float.IsFinite(g.PlateSize.X) && float.IsFinite(g.PlateSize.Y) && g.PlateSize.Y > 0);
+        Assert.True(float.IsFinite(g.LeaderLength));
     }
 
     [Fact]
@@ -741,5 +881,50 @@ public class RecorderTests {
             sink.Segment(Vector3.UnitZ, Vector3.Zero);
             return true;
         }
+    }
+
+    // ---- core review r1 ----
+
+    [Fact]
+    public void bulk_vertices_without_a_colour_take_the_style_colour() {
+        // review r1 #5: default(Color4) is transparent black, so a LineVertex/PointVertex/BillboardInstance without a
+        // colour drew nothing; a null colour now means "the style's colour"
+        (Recorder r, FramePacket p) = New();
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }], DrawStyle.Of(Color4.Red));
+        Assert.All(p.Lines[..4], v => Assert.Equal(Color4.Red.ToRgba8(), v.Rgba));
+        r.Points([new PointVertex { Position = A }], DrawStyle.Of(Color4.Green));
+        Assert.Equal(Color4.Green.ToRgba8(), p.Quads[0].Rgba);
+        r.Billboards([new BillboardInstance { Position = A }], DrawStyle.Of(Color4.Blue));
+        Assert.Equal(Color4.Blue.ToRgba8(), p.Quads[4].Rgba);
+        // an explicit colour still multiplies the style's
+        r.Lines([new LineVertex { Position = A, Color = Color4.Transparent }, new LineVertex { Position = B }], DrawStyle.Of(Color4.Red));
+        Assert.Equal(0u, p.Lines[4].Rgba);
+    }
+
+    [Fact]
+    public void rejected_middle_points_never_make_a_nan_sort_centre() {
+        // review r1 #6: the item centre was the middle INPUT point even when it was rejected
+        (Recorder r, FramePacket p) = New();
+        Vector3 nan = new(float.NaN, 0, 0);
+        r.Polyline([A, B, nan, A, B], false);
+        r.Path([A, B, nan, A, B], 1f);
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = nan },
+                 new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = A }]);
+        r.Points([new PointVertex { Position = A }, new PointVertex { Position = nan }, new PointVertex { Position = B }]);
+        r.Triangles([A, B, A + Vector3.UnitX, nan, B, A, B, A, B + Vector3.UnitY], default);
+        Assert.True(p.ItemCount > 0);
+        for (int i = 0; i < p.ItemCount; i++) {
+            Vector3 c = p.Items[i].Centre;
+            Assert.True(float.IsFinite(c.X) && float.IsFinite(c.Y) && float.IsFinite(c.Z), $"item {i}: {c}");
+        }
+    }
+
+    [Fact]
+    public void lines_with_an_odd_count_count_the_unpaired_vertex() {
+        // review r1 #12: bad input is counted
+        (Recorder r, FramePacket p) = New();
+        r.Lines([new LineVertex { Position = A }, new LineVertex { Position = B }, new LineVertex { Position = A }]);
+        Assert.Equal(4, p.LineCount);
+        Assert.Equal(1, p.Rejected);
     }
 }

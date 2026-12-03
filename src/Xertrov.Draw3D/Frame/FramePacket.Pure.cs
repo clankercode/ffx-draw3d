@@ -94,10 +94,15 @@ internal struct DrawItem {
     public Vector2 PixelClamp;
     /// <summary>Lines and points: how far in from the edge the fade starts, 0 (crisp) to 1 (from the centre).</summary>
     public float Softness;
+    /// <summary>Plates: the stripe colour (RGBA8; 0 = none). <see cref="Param"/> is the border colour.</summary>
+    public uint Accent;
+    /// <summary>Plates: corner radius, border width, stripe width (draw3d pixels), unused.</summary>
+    public Vector4 Shape;
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>
-internal readonly record struct PacketMark(int Lines, int Quads, int Tris, int Items, int Anchors, int Textures, int Meshes);
+internal readonly record struct PacketMark(int Lines, int Quads, int Tris, int Items, int Anchors, int Textures, int Meshes,
+                                           int Dropped, int Rejected);
 
 /// <summary>A game update's draws (design 4.2): immutable once published, camera-independent, reused from a pool.
 ///     Arrays grow by doubling and never shrink, so a steady scene allocates nothing.</summary>
@@ -127,6 +132,12 @@ internal sealed class FramePacket {
     public int Rejected;
     /// <summary>The camera of the frame it was built for (main thread, in the delegation).</summary>
     public Maths.CameraSnapshot Camera;
+    /// <summary>Where the 3D picture is in the game window (window pixels) for that camera, as the main thread saw it
+    ///     (what <see cref="Api.IDraw3DCamera.OutputRect"/> told the sources).</summary>
+    public ScreenRect Output;
+    /// <summary>The picture's aspect (<c>G_OUTPUT_ASPECT</c>): the Overlay layer letterboxes it into the back buffer
+    ///     it draws to at Present, so a resize between the build and the Present cannot misplace it.</summary>
+    public float OutputAspect;
     /// <summary>Resolved anchor positions for this frame (xyz game space, w = 1 valid / 0 absent), one per
     ///     <see cref="Anchors"/> entry; filled in the delegation after the build.</summary>
     public Vector4[] AnchorPositions = new Vector4[Recorder.MAX_ANCHORS];
@@ -149,7 +160,7 @@ internal sealed class FramePacket {
         ResourceIds.Release(Meshes, 0, Retained);
     }
 
-    public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count);
+    public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count, Dropped, Rejected);
 
     /// <summary>Removes everything recorded after <paramref name="m"/>.</summary>
     public void Rollback(PacketMark m) {
@@ -158,6 +169,8 @@ internal sealed class FramePacket {
         TriCount = m.Tris;
         ItemCount = m.Items;
         AnchorCount = m.Anchors;
+        Dropped = m.Dropped;
+        Rejected = m.Rejected;
         ResourceIds.Release(Textures, m.Textures, Retained);
         ResourceIds.Release(Meshes, m.Meshes, Retained);
     }

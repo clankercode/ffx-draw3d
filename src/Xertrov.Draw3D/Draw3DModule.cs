@@ -17,6 +17,7 @@ using Xertrov.Draw3D.Game;
 using Xertrov.Draw3D.Geometry;
 using Xertrov.Draw3D.Maths;
 using Xertrov.Draw3D.Render;
+using Xertrov.Draw3D.Text;
 
 namespace Xertrov.Draw3D;
 
@@ -41,8 +42,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private volatile string? _status_reason;
     private volatile SnapshotCamera _camera = SnapshotCamera.None;
     private long _frame;                 // rendered frames (delegation calls)
+    private readonly CameraCuts _cuts = new();   // R9: IDraw3DCamera.CutIndex (main thread)
     private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
     private double _last_frame_s;
+    private float _output_aspect;   // main thread: G_OUTPUT_ASPECT read with the last camera
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
     private int _last_items, _last_vertices;
     private double _last_stats_s;
@@ -73,11 +76,15 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         return ok;
     }
 
+    public Vector2 MeasureText(string text, float sizePx) => LabelLayout.MeasureText(BitmapFont.Default, text, sizePx);
+    public Vector2 MeasureLabel(string text, LabelStyle style) => LabelLayout.MeasureLabel(BitmapFont.Default, text, style);
+
     // ---- lifecycle ----
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _enabled = _settings?.enabled.get() ?? true;
         _builder.Log = msg => _logger.Warning(msg);
         _builder.Resources = _resources = new ResourceCache(_builder.Log);
+        _resources.SetEnabled(_enabled);
         _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
         var jit_clock = System.Diagnostics.Stopwatch.StartNew();
         int jitted = PreJit.All(typeof(Draw3DModule).Assembly);
@@ -91,6 +98,11 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             DemoResources.Add(_demo);
             _logger.Info("dev.demo: demo scene on");
         }
+        if (_settings?.dev_stress.get() == true) {
+            _demo ??= CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
+            _demo.AddFrameSource(StressScene.Draw, int.MaxValue - 1);
+            _logger.Info($"dev.stress: {StressScene.LINES} lines and {StressScene.SHAPES} shapes every frame");
+        }
         if (!_enabled) {
             _status = Draw3DStatus.Disabled;
             _status_reason = "disabled in the settings";
@@ -103,9 +115,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- main thread: game updates ----
     private void on_post_update() {
         _ticks++;
-        if (!_enabled) { return; }
+        apply_enabled(_settings?.enabled.get() ?? true);
+        _hud_on = _settings?.debug_hud.get() == true;
         log_stats();
-        try {
+        try {   // registered while off too: the delegation keeps Camera current and builds nothing
             if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
                 Delegations.Register(GameAddresses.REGISTER_DELEGATION, _magic_block, 8, GameAddresses.FLAG_WORLD, DelegationFn);
                 _registered++;
@@ -114,6 +127,19 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         } catch (Exception e) {
             if (_faults++ < 3) { _logger.Error($"registration: {e.Message}"); }
         }
+    }
+
+    /// <summary>Follows the <c>enabled</c> setting live (the F7 settings take effect without a restart). Off: nothing
+    ///     is built or queued and frame sources are not called, but <see cref="Camera"/> keeps updating (a consumer may
+    ///     draw its own fallback); the status is <see cref="Draw3DStatus.Disabled"/>. Main thread.</summary>
+    private void apply_enabled(bool on) {
+        if (on == _enabled) { return; }
+        _enabled = on;
+        _resources?.SetEnabled(on);
+        if (_render_broken) { return; }   // Unavailable stays: the backend is gone for the session
+        _status = on ? (_backend.Ready ? Draw3DStatus.Ready : Draw3DStatus.Starting) : Draw3DStatus.Disabled;
+        _status_reason = on ? null : "disabled in the settings";
+        _logger.Info(on ? "enabled in the settings" : "disabled in the settings");
     }
 
     private static nint DelegationFn => (nint)(delegate* unmanaged[Cdecl]<uint*, void>)&on_delegation;
@@ -146,7 +172,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         SnapshotCamera cam = read_camera(camera, f);
         _camera = cam;
         if (!cam.IsValid) { _no_camera++; }
-        if (_render_broken || (!_builder.HasWork && !NeedsResourceDevice()) || !cam.IsValid) { _ticks = 0; return; }
+        if (!_enabled || _render_broken || (!_builder.HasWork && !NeedsResourceDevice()) || !cam.IsValid) { _ticks = 0; return; }
         build_and_queue(renderer, cam, f);
     }
 
@@ -160,7 +186,13 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         Vector2 target = Targets.SceneTargetSize();
         SceneKind kind = Targets.Kind(_mem.Byte(b + GameAddresses.G_SCENE_3D), (sbyte)_mem.Byte(b + GameAddresses.G_BTL_STATUS));
         CameraSnapshot s = CameraSnapshot.From(vp, target, kind, f, near, far, fov, aspect);
-        return new SnapshotCamera(s, Targets.OutputRect(*(float*)(b + GameAddresses.G_OUTPUT_ASPECT)));
+        // the focus for the cut thresholds: how far the player is (the field's subject); unknown in battle and menus
+        float focus = s.IsValid && kind != SceneKind.Battle && TryResolve(Anchor.Player(), out Vector3 player)
+            ? Vector3.Distance(s.Eye, player) : 0f;
+        s = s with { CutIndex = _cuts.Update(s, focus) };
+        float outputAspect = *(float*)(b + GameAddresses.G_OUTPUT_ASPECT);
+        _output_aspect = outputAspect;
+        return new SnapshotCamera(s, Targets.OutputRect(outputAspect));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -172,12 +204,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _ticks = 0;
         FramePacket p = _pool.Rent();
         p.Camera = cam.Snapshot;
+        p.Output = cam.OutputRect;
+        p.OutputAspect = _output_aspect;
         p.Time = (float)(now % 3600.0);
         p.Update = f;
+        _builder.Timing = _hud_on;
+        long tb = System.Diagnostics.Stopwatch.GetTimestamp();
         _builder.Build(p, cam, info);
+        _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
+        if (_hud_on) { hud_snapshot(p, now); }
         if (p.ItemCount == 0 && !NeedsResourceDevice()) { _pool.Unused(p); _empty++; return; }
         resolve_anchors(p);
         queue(renderer, p, f);
@@ -205,17 +243,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         return n is > 0 and <= GameAddresses.ACTOR_COUNT_MAX ? n : 0;
     }
 
+    /// <summary>Queues the render callback with the packet's serial as its token (core review r1 finding 2: the pool
+    ///     finds the packet by serial, so a late callback never draws or frees a packet that was rented again). The
+    ///     packet is marked Queued first: the render thread may run the callback before queueCallback returns.</summary>
     private void queue(nint renderer, FramePacket p, long f) {
-        GCHandle h = GCHandle.Alloc(p);
+        _pool.Queued(p, f);
         var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
-        int rc = queue_callback(renderer, RenderFn, GCHandle.ToIntPtr(h));
+        int rc = queue_callback(renderer, RenderFn, PacketPool.Token(p.Serial));
         if (rc != 0) {
-            h.Free();
-            _pool.Unused(p);
+            _pool.Unqueue(p);
             _queue_failures++;
             return;
         }
-        _pool.Queued(p, f);
         _queued++;
     }
 
@@ -236,21 +275,25 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private static void on_render(nint* arg) {
         Draw3DModule? self = _self;
         if (self == null || arg == null || arg[1] == 0) { return; }
-        GCHandle h = GCHandle.FromIntPtr(arg[1]);
-        var p = h.Target as FramePacket;
-        h.Free();
-        if (p == null) { return; }
-        try { self.render(arg[0], p); }
+        FramePacket? p = self._pool.TakeForRender(PacketPool.Serial(arg[1]));
+        if (p == null) { return; }   // a late callback for a reclaimed packet: counted as a stray, draws nothing
+        bool held = false;
+        try { held = self.render(arg[0], p); }
         catch (Exception e) { self.render_fault(e); }
-        finally { self._pool.Rendered(p); }
+        finally { if (!held) { self._pool.Rendered(p); } }
     }
 
+    /// <summary>Draws the world layers; true when the packet is now held for the Overlay layer (this frame's Present
+    ///     frees it).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void render(nint ri, FramePacket p) {
-        if (_render_broken) { return; }
+    private bool render(nint ri, FramePacket p) {
+        if (_render_broken) { return false; }
         if (!_backend.Ready) { first_render(ri); }
-        _backend.Draw(p);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool overlay = _backend.Draw(p);
+        _render_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _rendered++;
+        return overlay && hold_overlay(p);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -270,6 +313,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _render_faults++;
         _status = Draw3DStatus.Unavailable;
         _status_reason = $"render error: {e.GetType().Name}: {e.Message}";
+        _resources?.Shutdown(_status_reason);
         _logger.Error($"render: disabled for this session after {e}");
     }
 
@@ -279,7 +323,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         public readonly FhSettingNumber<int> max_vertices = new("limits.max_vertices", RecorderLimits.Default.MaxVertices, 4096, 4_194_304, 4096);
         public readonly FhSettingToggle debug_hud = new("debug.hud", false);
         public readonly FhSettingToggle dev_demo = new("dev.demo", false);
+        public readonly FhSettingToggle dev_stress = new("dev.stress", false);
 
-        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo];
+        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo, dev_stress];
     }
 }

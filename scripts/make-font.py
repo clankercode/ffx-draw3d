@@ -23,7 +23,8 @@ EM = 48            # rasterised size in pixels (line height of the atlas)
 SPREAD = 6         # distance range in atlas texels encoded around the edge
 PAD = SPREAD + 1   # space around each glyph
 SUPER = 4          # supersampling for the distance transform
-CHARS = [chr(c) for c in range(32, 127)] + list("°×·…←↑→↓★♥♪")
+# printable ASCII and Latin-1 (spec 5.4: player-renamed names and nameplates need accented letters), plus symbols
+CHARS = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x100)] + [c for c in "…←↑→↓★♥♪"]
 ATLAS_W = 1024
 
 

@@ -24,7 +24,7 @@ M ApiVersion const int Major
 M ApiVersion const int Minor
 M ApiVersion string Text { get;  }
 T BillboardInstance struct : System.IEquatable<BillboardInstance>
-M BillboardInstance Color4 Color { get; init; }
+M BillboardInstance Color4? Color { get; init; }
 M BillboardInstance System.Numerics.Vector3 Position { get; init; }
 M BillboardInstance float Rotation { get; init; }
 M BillboardInstance float Size { get; init; }
@@ -106,9 +106,12 @@ M IDraw3D IDraw3DCamera Camera { get;  }
 M IDraw3D Draw3DStatus Status { get;  }
 M IDraw3D string? StatusReason { get;  }
 M IDraw3D IDraw3DContext CreateContext(string, string)
+M IDraw3D System.Numerics.Vector2 MeasureLabel(string, LabelStyle)
+M IDraw3D System.Numerics.Vector2 MeasureText(string, float)
 M IDraw3D bool TryResolve(Anchor, out System.Numerics.Vector3)
 T IDraw3DCamera interface
 M IDraw3DCamera float Aspect { get;  }
+M IDraw3DCamera long CutIndex { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Eye { get;  }
 M IDraw3DCamera float Far { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Forward { get;  }
@@ -240,8 +243,18 @@ M IDraw3DTexture int Height { get;  }
 M IDraw3DTexture bool IsReady { get;  }
 M IDraw3DTexture int Width { get;  }
 T LabelStyle struct : System.IEquatable<LabelStyle>
+M LabelStyle Color4? Border { get; init; }
+M LabelStyle float BorderPx { get; init; }
+M LabelStyle float? CornerPx { get; init; }
 M LabelStyle float LiftPx { get; init; }
 M LabelStyle bool NoLeader { get; init; }
+M LabelStyle System.Numerics.Vector2? PaddingPx { get; init; }
+M LabelStyle Color4? PlateBottom { get; init; }
+M LabelStyle Color4? PlateTop { get; init; }
+M LabelStyle string? SecondLine { get; init; }
+M LabelStyle TextStyle SecondLineStyle { get; init; }
+M LabelStyle Color4? Stripe { get; init; }
+M LabelStyle float StripePx { get; init; }
 M LabelStyle TextStyle Text { get; init; }
 M LabelStyle bool Equals(LabelStyle)
 T Layer enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
@@ -252,7 +265,7 @@ T Lighting enum : System.IComparable, System.IConvertible, System.IFormattable, 
 M Lighting Unlit = 0
 M Lighting SimpleLit = 1
 T LineVertex struct : System.IEquatable<LineVertex>
-M LineVertex Color4 Color { get; init; }
+M LineVertex Color4? Color { get; init; }
 M LineVertex System.Numerics.Vector3 Position { get; init; }
 M LineVertex bool Equals(LineVertex)
 T MarkerStyle struct : System.IEquatable<MarkerStyle>
@@ -278,7 +291,7 @@ T MeshTopology enum : System.IComparable, System.IConvertible, System.IFormattab
 M MeshTopology Triangles = 0
 M MeshTopology Lines = 1
 T PointVertex struct : System.IEquatable<PointVertex>
-M PointVertex Color4 Color { get; init; }
+M PointVertex Color4? Color { get; init; }
 M PointVertex System.Numerics.Vector3 Position { get; init; }
 M PointVertex float Size { get; init; }
 M PointVertex bool Equals(PointVertex)
@@ -312,6 +325,7 @@ M TextStyle TextAlign Align { get; init; }
 M TextStyle Color4? Background { get; init; }
 M TextStyle Color4? Color { get; init; }
 M TextStyle DepthMode Depth { get; init; }
+M TextStyle Layer? Layer { get; init; }
 M TextStyle System.Numerics.Vector2 OffsetPx { get; init; }
 M TextStyle Color4? Outline { get; init; }
 M TextStyle float SizePx { get; init; }

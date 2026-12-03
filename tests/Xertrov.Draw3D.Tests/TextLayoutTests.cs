@@ -22,6 +22,17 @@ public class TextLayoutTests {
     }
 
     [Fact]
+    public void font_has_every_promised_code_point() {
+        // spec 5.4: printable ASCII and Latin-1 (U+0020..U+007E, U+00A0..U+00FF); review r1 #8 found 93 missing
+        for (int c = 0x20; c <= 0x7E; c++) { Assert.True(F.TryGlyph(c, out _), $"U+{c:X4}"); }
+        for (int c = 0xA0; c <= 0xFF; c++) { Assert.True(F.TryGlyph(c, out _), $"U+{c:X4}"); }
+        PlacedGlyph[] g = Lay("Café Müller Señor", 20, TextAlign.Left);
+        Assert.Equal(15, g.Length);                                        // no '?' fallbacks, spaces have no quad
+        F.TryGlyph('?', out Glyph q);
+        Assert.DoesNotContain(g, p => p.UvMin == new System.Numerics.Vector2((float)q.X / F.AtlasWidth, (float)q.Y / F.AtlasHeight));
+    }
+
+    [Fact]
     public void layout_advances_by_glyph_advance() {
         PlacedGlyph[] g = Lay("AB", 20, TextAlign.Left);
         Assert.Equal(2, g.Length);

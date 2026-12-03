@@ -73,6 +73,9 @@ internal static class Png {
     private static byte[] Inflate(MemoryStream compressed, int width, int height, int type, int depth, int channels,
         ReadOnlySpan<byte> palette, ReadOnlySpan<byte> transparency) {
         int stride = (width * channels * depth + 7) / 8, step = Math.Max(1, channels * depth / 8);
+        // Even a maximum-length DEFLATE match (258 bytes) needs a length and a distance code.
+        // Use a conservative expansion bound before allocating the output; actual row lengths are checked below.
+        if ((long)(stride + 1) * height > compressed.Length * 1032) { throw new InvalidDataException("truncated PNG image data"); }
         byte[] row = new byte[stride], above = new byte[stride], pixels = new byte[width * height * 4];
         compressed.Position = 0;
         using var z = new ZLibStream(compressed, CompressionMode.Decompress);

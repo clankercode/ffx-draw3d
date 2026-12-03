@@ -22,14 +22,14 @@ internal abstract class ResourceHandle : IDisposable {
 
     protected void Publish(IDisposable resource) {
         lock (_gate) {
-            if (!_disposed) { Volatile.Write(ref _payload, resource); return; }
+            if (!_disposed && _error == null) { Volatile.Write(ref _payload, resource); return; }
         }
         resource.Dispose();
     }
 
     public bool Fail(string error) {
         lock (_gate) {
-            if (_disposed || _error != null) { return false; }
+            if (_disposed || _error != null || _payload != null) { return false; }
             Volatile.Write(ref _error, error);
             return true;
         }

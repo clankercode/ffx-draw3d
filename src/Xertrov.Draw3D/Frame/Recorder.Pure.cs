@@ -41,8 +41,6 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public const int MAX_ANCHORS = 256;
     /// <summary>Marker defaults (<see cref="MarkerStyle"/>), world units.</summary>
     public const float MARKER_RADIUS = 6f, MARKER_HEIGHT = 20f, DIAMOND_RADIUS = 3f, DIAMOND_HALF_HEIGHT = 4.5f;
-    /// <summary>Label defaults (<see cref="LabelStyle"/>), pixels.</summary>
-    public const float LABEL_LIFT_PX = 28f;
 
     private static readonly Vector3 UP = GameSpace.Up;
     private static readonly Color4 PLATE = Color4.Rgba(0.05f, 0.06f, 0.09f, 0.72f);
@@ -69,6 +67,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private bool _anchored;
     private float _anchor = Pack.NO_ANCHOR;
     private int _texture = -1;
+    private int _anchorHint = -1;   // the last anchor slot AnchorSlot returned (checked against the packet before use)
     private int _start;
     private uint _rgba;
     private float _width;            // + pixels, - world units
@@ -80,8 +79,11 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private float _xrayAlpha = XRAY_DIM;   // the x-ray hidden pass's opacity (DrawStyle.XRayAlpha)
     private Vector2 _pixelClamp;     // world-size items: on-screen min/max pixels (DrawStyle.MinPixels/MaxPixels)
     private float _softness;         // lines and points: DrawStyle.Softness, 0..1
+    private uint _accent;            // plates: the stripe colour
+    private Vector4 _shape;          // plates: corner, border, stripe (px)
     private int _triPhase;
     private bool _triSkip;
+    private int _firstItem;          // the packet's item count at Begin: items before it belong to earlier sources
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
 
     /// <summary>Starts recording into <paramref name="packet"/> (appending to what it holds).</summary>
@@ -92,6 +94,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _limits = limits;
         _ids = ids;
         _order = order;
+        _firstItem = packet.ItemCount;   // never merge into an item of an earlier source (core review r1 finding 1)
         _styles.Clear();
         _transforms.Clear();
         _transform = Matrix4x4.Identity;
@@ -155,6 +158,23 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
 
     private void Reject() => _p.Rejected++;
 
+    /// <summary>A bulk vertex's colour times the style's (null = the style's colour).</summary>
+    private uint Tinted(Color4? c) => c is Color4 v ? Pack.Mul(_rgba, v.ToRgba8()) : _rgba;
+
+    /// <summary>The mean of the finite points (the sort centre must never be NaN); zero when there are none.</summary>
+    private static Vector3 FiniteCentre(ReadOnlySpan<Vector3> points) {
+        var c = new CentreSum();
+        foreach (Vector3 p in points) { if (Ok(p)) { c.Add(p); } }
+        return c.Value;
+    }
+
+    private struct CentreSum {
+        private Vector3 _sum;
+        private int _n;
+        public void Add(Vector3 p) { _sum += p; _n++; }
+        public readonly Vector3 Value => _n > 0 ? _sum / _n : Vector3.Zero;
+    }
+
     /// <summary>A position through the transform stack (full for world positions, rotation and scale only for
     ///     positions relative to an anchor), then shifted by the anchor scope's offset.</summary>
     private Vector3 X(Vector3 p) =>
@@ -190,9 +210,12 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         float t = Positive(s.Thickness) ? s.Thickness : (s.Size == SizeMode.World ? DEFAULT_WORLD : DEFAULT_PX);
         _width = s.Size == SizeMode.World ? -t : t;
         _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? GameSpace.GroundDepthBias : 0f);
-        _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
-        if (s.Texture != null && shader != ShaderKind.Text && stream != StreamKind.Lines && _texture < 0) { _skip = true; }
+        bool takesTexture = shader == ShaderKind.Color && stream != StreamKind.Lines;
+        _texture = takesTexture ? _ids?.TextureId(_p, s.Texture) ?? -1 : -1;
+        if (takesTexture && s.Texture != null && _texture < 0) { _skip = true; }
         _param = 0;
+        _accent = 0;
+        _shape = Vector4.Zero;
         _flags = ItemFlags.None;
         _triPhase = 0;
         if (shader is ShaderKind.Color) {
@@ -204,7 +227,10 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             };
         }
         CullMode cull = stream is StreamKind.Triangles or StreamKind.Mesh ? s.Cull : CullMode.None;
-        _key = new PipelineKey(s.Layer ?? (textLike ? Layer.AfterPost : Layer.World), s.Depth, DepthPass.Normal, s.Blend, cull, stream, shader);
+        Layer layer = s.Layer ?? (textLike ? Layer.AfterPost : Layer.World);
+        // Overlay draws over everything (the game's UI too) with no depth buffer bound: no test, no x-ray pass
+        DepthMode depth = layer == Layer.Overlay ? DepthMode.Always : s.Depth;
+        _key = new PipelineKey(layer, depth, DepthPass.Normal, s.Blend, cull, stream, shader);
         _start = StreamEnd();
     }
 
@@ -213,11 +239,11 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void EndItem(Vector3 centre) {
         int count = StreamEnd() - _start;
         if (count <= 0 || _skip) { return; }
-        Vector3 c = X(centre);
+        Vector3 c = X(Ok(centre) ? centre : Vector3.Zero);
         if (_key.Depth == DepthMode.XRay) {
             PipelineKey hidden = _key with { Pass = DepthPass.Hidden, Blend = _key.Blend == BlendMode.Opaque ? BlendMode.Alpha : _key.Blend };
             Color4 dim = Color4.Rgba(1, 1, 1, _xrayAlpha);
-            if (_p.ItemCount >= 2 && Continues(_p.Items[_p.ItemCount - 2], hidden, dim) && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
+            if (_p.ItemCount - 2 >= _firstItem && Continues(_p.Items[_p.ItemCount - 2], hidden, dim) && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
                 Extend(ref _p.Items[_p.ItemCount - 2], count, c);
                 Extend(ref _p.Items[_p.ItemCount - 1], count, c);
                 return;
@@ -226,7 +252,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Add(_key, _start, count, -1, Matrix4x4.Identity, c, Color4.White);
             return;
         }
-        if (_p.ItemCount >= 1 && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
+        if (_p.ItemCount - 1 >= _firstItem && Continues(_p.Items[_p.ItemCount - 1], _key, Color4.White)) {
             Extend(ref _p.Items[_p.ItemCount - 1], count, c);
             return;
         }
@@ -238,7 +264,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private bool Continues(in DrawItem prev, in PipelineKey key, Color4 tint) =>
         !_noMerge && prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
         && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.PixelClamp == _pixelClamp
-        && prev.Softness == _softness
+        && prev.Softness == _softness && prev.Accent == _accent && prev.Shape == _shape
         && prev.First + prev.Count == _start;
 
     private static void Extend(ref DrawItem item, int count, Vector3 centre) {
@@ -253,14 +279,20 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
             Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
+            Accent = _accent, Shape = _shape,
         };
     }
 
     private float AnchorSlot(Anchor a) {
-        for (int i = 0; i < _p.AnchorCount; i++) { if (_p.Anchors[i] == a) { return i; } }
+        // most draws in a row share an anchor (a scope, or one actor's decorations): try the last slot first; the
+        // check against the packet keeps it right after a rollback or a new packet
+        int hint = _anchorHint;
+        if ((uint)hint < (uint)_p.AnchorCount && _p.Anchors[hint] == a) { return hint; }
+        for (int i = 0; i < _p.AnchorCount; i++) { if (_p.Anchors[i] == a) { _anchorHint = i; return i; } }
         if (_p.AnchorCount >= MAX_ANCHORS) { return Pack.NO_ANCHOR; }
         FramePacket.Grow(ref _p.Anchors, _p.AnchorCount + 1);
         _p.Anchors[_p.AnchorCount] = a;
+        _anchorHint = _p.AnchorCount;
         return _p.AnchorCount++;
     }
 
@@ -281,20 +313,22 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     ///     <paramref name="rgbaB"/> at <paramref name="b"/>.</summary>
     private void Seg(Vector3 a, Vector3 b, float dashA, float dashB, float dashLength, uint rgbaA, uint rgbaB) {
         if (_skip || !Ok(a) || !Ok(b) || a == b || !Room(4)) { return; }
-        FramePacket.Grow(ref _p.Lines, _p.LineCount + 4);
-        Span<LineVert> v = _p.Lines.AsSpan(_p.LineCount, 4);
+        int n = _p.LineCount;
+        FramePacket.Grow(ref _p.Lines, n + 4);
+        // the hot path (10 000 lines a frame): one bounds check, the four corners written in place
+        Span<LineVert> v = _p.Lines.AsSpan(n, 4);
         // the side flips with the end, so both ends agree on which side of the segment a corner is
-        v[0] = Lv(a, b, +1, dashA, dashLength, rgbaA);
-        v[1] = Lv(a, b, -1, dashA, dashLength, rgbaA);
-        v[2] = Lv(b, a, -1, dashB, dashLength, rgbaB);
-        v[3] = Lv(b, a, +1, dashB, dashLength, rgbaB);
-        _p.LineCount += 4;
+        Lv(ref v[0], a, b, +1, dashA, dashLength, rgbaA);
+        Lv(ref v[1], a, b, -1, dashA, dashLength, rgbaA);
+        Lv(ref v[2], b, a, -1, dashB, dashLength, rgbaB);
+        Lv(ref v[3], b, a, +1, dashB, dashLength, rgbaB);
+        _p.LineCount = n + 4;
     }
 
-    private LineVert Lv(Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) => new() {
-        P = p, Other = other, Side = side, Width = _width, Rgba = rgba, DepthBias = _bias, Anchor = _anchor,
-        Dash = new Vector2(dash, dashLength),
-    };
+    private void Lv(ref LineVert v, Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) {
+        v.P = p; v.Other = other; v.Side = side; v.Width = _width; v.Rgba = rgba; v.DepthBias = _bias; v.Anchor = _anchor;
+        v.Dash = new Vector2(dash, dashLength);
+    }
 
     void ITriSink.Vertex(Vector3 p, Vector3 n, Vector2 uv) {
         if (_skip) { return; }
@@ -355,7 +389,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
         for (int i = 0; i + 1 < points.Length; i++) { Segment(points[i], points[i + 1]); }
         if (closed && points.Length > 2) { Segment(points[^1], points[0]); }
-        EndItem(points[points.Length / 2]);
+        EndItem(FiniteCentre(points));
     }
 
     /// <summary>One segment of a multi-segment call: counts bad input once per bad segment.</summary>
@@ -392,7 +426,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Seg(ta, tb, along, along + len, d);
             along += len;
         }
-        EndItem(points[points.Length / 2]);
+        EndItem(FiniteCentre(points));
     }
 
     public void Arrow(Vector3 from, Vector3 to, float headSize) => Arrow(from, to, headSize, Style);
@@ -425,12 +459,16 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Lines(ReadOnlySpan<LineVertex> vertices, DrawStyle style) {
         if (vertices.Length < 2) { return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
+        if ((vertices.Length & 1) != 0) { _p.Rejected++; }       // the unpaired last vertex
+        var centre = new CentreSum();
         for (int i = 0; i + 1 < vertices.Length; i += 2) {
             LineVertex va = vertices[i], vb = vertices[i + 1];
             if (!Ok(va.Position) || !Ok(vb.Position)) { _p.Rejected++; continue; }
-            Seg(X(va.Position), X(vb.Position), 0, 0, 0, Pack.Mul(_rgba, va.Color.ToRgba8()), Pack.Mul(_rgba, vb.Color.ToRgba8()));
+            Seg(X(va.Position), X(vb.Position), 0, 0, 0, Tinted(va.Color), Tinted(vb.Color));
+            centre.Add(va.Position);
+            centre.Add(vb.Position);
         }
-        EndItem(vertices[vertices.Length / 2].Position);
+        EndItem(centre.Value);
     }
 
     public void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor) =>
@@ -449,14 +487,16 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, null);
         uint styleRgba = _rgba;
         float mode = _width < 0 ? 1f : 0f;
+        var centre = new CentreSum();
         foreach (PointVertex p in points) {
             if (!Ok(p.Position)) { _p.Rejected++; continue; }
             float size = Positive(p.Size) ? p.Size : MathF.Abs(_width);
-            _rgba = Pack.Mul(styleRgba, p.Color.ToRgba8());
+            _rgba = p.Color is Color4 pc ? Pack.Mul(styleRgba, pc.ToRgba8()) : styleRgba;
             Quad(p.Position, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, mode);
+            centre.Add(p.Position);
         }
         _rgba = styleRgba;
-        EndItem(points[points.Length / 2].Position);
+        EndItem(centre.Value);
     }
 
     public void Point(Vector3 position) => Point(position, Style);
@@ -555,7 +595,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         PushTransform(transform);
         bool ok = _ids.MeshEdges(mesh, this);
         PopTransform();
-        if (!ok) { _p.Rejected++; }
+        if (!ok && mesh is not MeshHandle) { _p.Rejected++; }
         EndItem(transform.Translation);
     }
 
@@ -646,7 +686,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             if (!Ok(a) || !Ok(b) || !Ok(c)) { _p.Rejected++; continue; }
             Shapes.Triangle(this, a, b, c);
         }
-        EndItem(positions[positions.Length / 2]);
+        EndItem(FiniteCentre(positions));
     }
 
     public void Mesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
@@ -655,7 +695,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         BeginItem(style, StreamKind.Mesh, ShaderKind.Color, false, false, null);
         if (_skip) { return; }
         int id = _ids?.MeshId(_p, mesh) ?? -1;
-        if (id < 0) { Reject(); return; }
+        if (id < 0) { if (mesh is not MeshHandle) { Reject(); } return; }
         Matrix4x4 world = transform * _transform;
         world.Translation = X(transform.Translation);
         Color4 tint = style.Color ?? Color4.White;
@@ -685,7 +725,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         Seg(X(p), X(top), 0, 0, 0);
         EndItem((p + top) * 0.5f);
         Vector3 icon = top + UP * (DIAMOND_HALF_HEIGHT + 1);
-        if (m.Icon != null) {
+        if (m.Icon?.IsReady == true) {
             IconAt(icon, anchor, m.Icon, 28, new DrawStyle { Depth = m.Depth, XRayAlpha = m.XRayAlpha });
         } else {
             DiamondAt(icon, anchor, color, m.Depth, m.XRayAlpha, pulse);
@@ -768,7 +808,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         foreach (BillboardInstance b in items) {
             if (!Ok(b.Position)) { _p.Rejected++; continue; }
             float size = Positive(b.Size) ? b.Size : fallback;
-            _rgba = Pack.Mul(styleRgba, b.Color.ToRgba8());
+            _rgba = b.Color is Color4 bc ? Pack.Mul(styleRgba, bc.ToRgba8()) : styleRgba;
             float rot = float.IsFinite(b.Rotation) ? b.Rotation : 0f;
             if (rot == 0f) {
                 Quad(b.Position, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, mode);
@@ -834,33 +874,61 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Text(Vector3 position, string text, TextStyle style) => TextAt(position, null, text, style);
     public void Text(Anchor position, string text, TextStyle style) => TextAt(position.Offset, Anc(position), text, style);
 
-    private static float TextSize(in TextStyle t) => Positive(t.SizePx) ? MathF.Min(t.SizePx, 512f) : TextLayout.DEFAULT_SIZE_PX;
+    private static float TextSize(in TextStyle t) => LabelLayout.TextSize(t);
     private static Vector2 SafeOffset(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) ? v : Vector2.Zero;
 
     private void TextAt(Vector3 c, Anchor? anchor, string? text, in TextStyle t) {
         if (string.IsNullOrEmpty(text)) { return; }
         if (!Ok(c)) { Reject(); return; }
-        BitmapFont f = BitmapFont.Default;
         float size = TextSize(t);
         Vector2 offset = SafeOffset(t.OffsetPx);
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha, Layer = t.Layer };
+        if (t.Background is Color4 bg && bg.A > 0) {
+            Vector2 block = TextLayout.Measure(BitmapFont.Default, text, size);
+            Vector2 pad = LabelLayout.BackgroundPadding(size);
+            float x = t.Align switch { TextAlign.Left => block.X * 0.5f, TextAlign.Right => -block.X * 0.5f, _ => 0f };
+            PlateAt(c, anchor, style, offset + new Vector2(x, 0), block * 0.5f + pad, bg, bg, 0, 0,
+                    new Vector4(LabelLayout.CORNER_PX, 0, 0, 0));
+        }
+        GlyphsAt(c, anchor, text, size, t.Align, offset, style with { Color = t.Color ?? Color4.White }, t.Outline ?? OUTLINE);
+    }
+
+    /// <summary>One line block of glyphs centred (vertically) on <paramref name="offset"/> from the anchor's projected
+    ///     point, aligned on it horizontally.</summary>
+    private void GlyphsAt(Vector3 c, Anchor? anchor, string text, float size, TextAlign align, Vector2 offset, in DrawStyle style, Color4 outline) {
         int chars = Math.Min(text.Length, TextLayout.MAX_CHARS);
         if (_glyphs.Length < chars) { _glyphs = new PlacedGlyph[Math.Max(chars, _glyphs.Length * 2)]; }
-        int n = TextLayout.Layout(f, text, size, t.Align, _glyphs);
-        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
-        if (t.Background is Color4 bg && bg.A > 0) {
-            Vector2 block = TextLayout.Measure(f, text, size);
-            var pad = new Vector2(size * 0.35f, size * 0.15f);
-            float x = t.Align switch { TextAlign.Left => block.X * 0.5f, TextAlign.Right => -block.X * 0.5f, _ => 0f };
-            BeginItem(style with { Color = bg }, StreamKind.Quads, ShaderKind.Plate, true, false, anchor);
-            Quad(c, block * 0.5f + pad, Vector2.Zero, Vector2.One, offset + new Vector2(x, 0), 0f);
-            EndItem(c);
-        }
-        BeginItem(style with { Color = t.Color ?? Color4.White }, StreamKind.Quads, ShaderKind.Text, true, false, anchor);
-        _param = (t.Outline ?? OUTLINE).ToRgba8();
+        int n = TextLayout.Layout(BitmapFont.Default, text, size, align, _glyphs);
+        BeginItem(style, StreamKind.Quads, ShaderKind.Text, true, false, anchor);
+        _param = outline.ToRgba8();
         for (int i = 0; i < n; i++) {
             PlacedGlyph g = _glyphs[i];
             Vector2 half = (g.Max - g.Min) * 0.5f;
             Quad(c, half, g.UvMin, g.UvMax, offset + g.Min + half, 0f);
+        }
+        EndItem(c);
+    }
+
+    /// <summary>A plate: a rounded rectangle of <paramref name="half"/> pixels around <paramref name="centre"/>, its fill
+    ///     shading from <paramref name="top"/> to <paramref name="bottom"/>, with a border and a left stripe
+    ///     (<paramref name="shape"/>: corner, border and stripe widths).</summary>
+    private void PlateAt(Vector3 c, Anchor? anchor, in DrawStyle style, Vector2 centre, Vector2 half, Color4 top, Color4 bottom,
+                         uint border, uint stripe, Vector4 shape) {
+        BeginItem(style with { Color = Color4.White }, StreamKind.Quads, ShaderKind.Plate, true, false, anchor);
+        _param = border;
+        _accent = stripe;
+        _shape = shape;
+        if (!_skip && Room(4)) {
+            Vector3 x = X(c);
+            FramePacket.Grow(ref _p.Quads, _p.QuadCount + 4);
+            Span<QuadVert> q = _p.Quads.AsSpan(_p.QuadCount, 4);
+            _rgba = top.ToRgba8();                    // y points down: corners 0 and 1 are the top edge
+            q[0] = Qv(x, centre + new Vector2(-half.X, -half.Y), Vector2.Zero, 0f);
+            q[1] = Qv(x, centre + new Vector2(half.X, -half.Y), new Vector2(1, 0), 0f);
+            _rgba = bottom.ToRgba8();
+            q[2] = Qv(x, centre + new Vector2(-half.X, half.Y), new Vector2(0, 1), 0f);
+            q[3] = Qv(x, centre + new Vector2(half.X, half.Y), Vector2.One, 0f);
+            _p.QuadCount += 4;
         }
         EndItem(c);
     }
@@ -872,20 +940,28 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void LabelAt(Vector3 c, Anchor? anchor, string? text, in LabelStyle l) {
         if (string.IsNullOrEmpty(text)) { return; }
         if (!Ok(c)) { Reject(); return; }
-        float lift = Positive(l.LiftPx) ? l.LiftPx : LABEL_LIFT_PX;
-        float size = TextSize(l.Text);
-        Vector2 baseOffset = SafeOffset(l.Text.OffsetPx);
-        if (!l.NoLeader) {
-            float plateHalf = TextLayout.Measure(BitmapFont.Default, text, size).Y * 0.5f + size * 0.15f;
-            float length = lift - plateHalf;
-            if (length > 1f) {
-                Color4 lc = (l.Text.Color ?? Color4.White).WithAlpha(0.8f);
-                BeginItem(new DrawStyle { Color = lc, Depth = l.Text.Depth, XRayAlpha = l.Text.XRayAlpha }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
-                Quad(c, new Vector2(1f, length * 0.5f), Vector2.Zero, Vector2.One, baseOffset + new Vector2(0, -length * 0.5f), 0f);
-                EndItem(c);
-            }
+        TextStyle t = l.Text;
+        LabelGeometry g = LabelLayout.Compute(BitmapFont.Default, text, l);
+        Vector2 shift = SafeOffset(t.OffsetPx);
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha, Layer = t.Layer };
+        Color4 colour = t.Color ?? Color4.White;
+        if (!l.NoLeader && g.LeaderLength > 1f) {
+            BeginItem(style with { Color = colour.WithAlpha(0.8f) }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
+            Quad(c, new Vector2(1f, g.LeaderLength * 0.5f), Vector2.Zero, Vector2.One, shift + new Vector2(0, -g.LeaderLength * 0.5f), 0f);
+            EndItem(c);
         }
-        TextAt(c, anchor, text, l.Text with { Background = l.Text.Background ?? PLATE, OffsetPx = baseOffset + new Vector2(0, -lift) });
+        Color4 top = l.PlateTop ?? t.Background ?? PLATE, bottom = l.PlateBottom ?? top;
+        uint border = g.Border > 0 ? l.Border!.Value.ToRgba8() : 0u, stripe = g.Stripe > 0 ? l.Stripe!.Value.ToRgba8() : 0u;
+        if (top.A > 0 || bottom.A > 0 || border != 0 || stripe != 0) {
+            PlateAt(c, anchor, style, shift + g.PlateCentre, g.PlateSize * 0.5f, top, bottom, border, stripe,
+                    new Vector4(g.Corner, g.Border, g.Stripe, 0));
+        }
+        GlyphsAt(c, anchor, text, g.Size1, t.Align, shift + g.Line1, style with { Color = colour }, t.Outline ?? OUTLINE);
+        if (g.Size2 > 0) {
+            TextStyle s2 = l.SecondLineStyle;
+            GlyphsAt(c, anchor, l.SecondLine!, g.Size2, t.Align, shift + g.Line2,
+                     style with { Color = s2.Color ?? colour.WithAlpha(colour.A * 0.75f) }, s2.Outline ?? t.Outline ?? OUTLINE);
+        }
     }
 
     // ---------------- volumes ----------------
@@ -931,6 +1007,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         public float Aspect => 16f / 9f;
         public Vector2 TargetSize => Vector2.Zero;
         public long Frame => 0;
+        public long CutIndex => 0;
         public ScreenRect OutputRect => default;
         public bool WorldToScreen(Vector3 world, out Vector2 screenPx, out float depth) { screenPx = default; depth = 0; return false; }
         public bool ScreenToWorldRay(Vector2 screenPx, out Ray3 ray) { ray = default; return false; }

@@ -40,7 +40,9 @@ public enum Layer {
 
 /// <summary>Whether a line width, point size or text size is in screen pixels or world units.</summary>
 public enum SizeMode {
-    /// <summary>Pixels at the game's render resolution: the same on screen at any distance (the default).</summary>
+    /// <summary>draw3d pixels: pixels of a 1080-line picture, scaled with the game's render height (a 2 px line is
+    ///     4 render pixels at 2160 lines), so a draw looks the same at any resolution and any distance (the
+    ///     default).</summary>
     Pixels = 0,
     /// <summary>World units: smaller with distance, like the game's own geometry.</summary>
     World = 1,
@@ -83,7 +85,8 @@ public enum Draw3DStatus {
     /// <summary>The renderer stopped after an error; <see cref="IDraw3D.StatusReason"/> says why. Calls still work
     ///     and draw nothing.</summary>
     Unavailable = 2,
-    /// <summary>Turned off in the settings.</summary>
+    /// <summary>Turned off in the settings (live: switching it back on returns to <see cref="Ready"/>, or
+    ///     <see cref="Starting"/> before the first frame). Frame sources are not called; the camera stays current.</summary>
     Disabled = 3,
 }
 

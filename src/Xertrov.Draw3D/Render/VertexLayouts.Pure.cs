@@ -44,8 +44,12 @@ internal struct ItemConstants {
     /// <summary>x: lines: the dash gap (DrawItem.Param as a float); y, z: world-size items: min and max pixels
     ///     (DrawItem.PixelClamp); w: lines and points: softness (DrawItem.Softness).</summary>
     public Vector4 Extra;
+    /// <summary>Plates: the stripe colour (DrawItem.Accent).</summary>
+    public Vector4 Accent;
+    /// <summary>Plates: corner radius, border width, stripe width in draw3d pixels (DrawItem.Shape).</summary>
+    public Vector4 Shape;
 
-    public const int SIZE = 128;
+    public const int SIZE = 160;
 }
 
 /// <summary>cbuffer Anchors (b1): 256 float4.</summary>

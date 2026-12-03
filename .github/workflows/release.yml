@@ -1,0 +1,56 @@
+# A tag v<version> (e.g. v1.0.0) builds Release, runs the tests, packages the mod and its sample as a player drops
+# them into Fahrenheit's mods/ folder, and publishes a GitHub Release whose notes are that version's CHANGELOG.md
+# section.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      # The version comes from the tag name, which a pusher chooses: it reaches the scripts only through env
+      # (VERSION), never through ${{ }} inside run:, so a tag like v1$(id) is data, not shell.
+      - name: Version from the tag
+        id: ver
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Check the csproj version matches the tag
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          csproj_version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Xertrov.Draw3D/Xertrov.Draw3D.csproj)
+          if [ "$csproj_version" != "$VERSION" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} but the csproj Version is $csproj_version"; exit 1
+          fi
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: scripts/changelog-section.sh "$VERSION" > release-notes.md
+      - name: Restore
+        run: dotnet restore Xertrov.Draw3D.slnx
+      - name: Build (Release)
+        run: dotnet build Xertrov.Draw3D.slnx -c Release --no-restore -warnaserror
+      - name: Test
+        run: dotnet test tests/Xertrov.Draw3D.Tests/Xertrov.Draw3D.Tests.csproj -c Release --no-build
+      - name: Package
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: scripts/package.sh "$VERSION"
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" artifacts/package/*.zip \
+            --title "draw3d $VERSION" --notes-file release-notes.md $pre

@@ -136,9 +136,9 @@ An `Anchor` is a position that follows something in the game, resolved every ren
 | `Anchor.At(position)` | a fixed point |
 
 When an anchor's target is absent (no player in a menu, an empty slot), every draw using it is skipped for that frame.
-Positions are the character's root (its feet for most models); flying and swimming enemies hover above it. Under a
-frame-rate unlocker anchors currently move at the game's tick rate (30 updates a second); following the
-interpolated model between ticks is planned, with no API change.
+Positions are where the character's model is drawn (its root: the feet for most models; flying and swimming enemies
+hover above it). Under a frame-rate unlocker anchors follow the interpolated model between the game's ticks, so
+markers stay glued to a running character at 60 fps and above.
 
 Calls that take an `Anchor` (marker, ring, beacon, billboard, icon, point, text, label) follow it. For anything
 else, an **anchor scope** makes positions relative: between `PushAnchor(anchor)` and `PopAnchor()`, every position
@@ -170,8 +170,45 @@ A label is text on a plate with a leader line down to its anchor; `Text` is the 
 f.Label(Anchor.Player(GameSpace.Up * 30), "you", new LabelStyle { Text = new TextStyle { Color = Color4.White } });
 ```
 
+Labels take plate fields for name tags: `PlateTop`/`PlateBottom` (a vertical gradient), `Border`, `Stripe` (a team
+or status colour on the left edge), `CornerPx`, `BorderPx`, `StripePx`, `PaddingPx`, and a `SecondLine` with its own
+`SecondLineStyle`:
+
+```csharp
+// docs:tag
+// A name tag: a plate shading from top to bottom, a border, a team stripe on its left edge and a second line.
+// Sizes are draw3d pixels (a 1080-line target), so the tag looks the same at any resolution.
+f.Label(Anchor.Player(GameSpace.Up * 30), "player 2", new LabelStyle {
+    Text = new TextStyle { Color = Color4.White, SizePx = 16 }, LiftPx = 64,
+    PlateTop = Color4.Rgba(0.10f, 0.22f, 0.36f, 0.85f), PlateBottom = Color4.Rgba(0.03f, 0.07f, 0.14f, 0.85f),
+    Border = Color4.Rgba(0.55f, 0.80f, 1f, 0.9f), Stripe = Color4.Orange, StripePx = 4,
+    SecondLine = "Lv 18", NoLeader = true,
+});
+```
+
+`MeasureText` and `MeasureLabel` on `IDraw3D` say how big text and plates are, for laying out ImGui beside them:
+
+```csharp
+// docs:measure
+// MeasureLabel and MeasureText give draw3d pixels (a 1080-line target); scale them to the window with the
+// output rectangle's height.
+Vector2 tag = _d3.MeasureLabel("player 2", new LabelStyle { Text = new TextStyle { SizePx = 16 }, SecondLine = "Lv 18", Stripe = Color4.Orange, StripePx = 4 });
+float toWindow = _d3.Camera.OutputRect.Size.Y / 1080f;
+```
+
 Text and labels use draw3d's signed-distance-field font (DejaVu Sans Bold, Latin-1), sharp from about 11 px up, with
 an outline. They draw on `Layer.AfterPost` by default; everything else draws on `Layer.World`.
+
+Three layers decide where in the frame a draw happens (`DrawStyle.Layer`, `TextStyle.Layer` for text and labels):
+
+| Layer | When | Depth | For |
+|---|---|---|---|
+| `World` | with the world, before the game's post-processing (fades, blur and the pause darkening apply) | tested | shapes, lines, beams, markers |
+| `AfterPost` | after post-processing, under the game's UI (until the M3 hook lands: drawn with `World`) | tested | text, labels, icons |
+| `Overlay` | over everything, the game's menus included, under mod windows (ImGui) | none: `Depth` is ignored | debug readouts that must stay readable |
+
+Overlay draws into the picture's rectangle of the window (`Camera.OutputRect`), so they line up with the world they
+point at under every aspect ratio and with Widerscreen.
 
 ## 6. Lines, paths, shapes and billboards
 
@@ -248,8 +285,11 @@ ring.Tint = Color4.White;
 ## 9. The camera and the screen
 
 `IDraw3D.Camera` is the camera of the last rendered frame (any thread): `IsValid`, `Kind` (`Field3D`, `Field2D` for
-pre-rendered rooms, `Battle`), `Eye`, `Forward`, the view-projection, `TargetSize` (the 3D target in pixels) and
-`OutputRect` (where that target sits in the window, letterboxing and Widerscreen included). `WorldToScreen` gives
+pre-rendered rooms, `Battle` from a battle's first frame to its fade-out, summon, overdrive and closing cameras
+included), `Eye`, `Forward`, the view-projection, `TargetSize` (the 3D target in pixels) and `OutputRect` (where that
+target sits in the window, letterboxing and Widerscreen included). `CutIndex` grows by one on every camera cut (a jump,
+a sharp turn, a zoom, a new scene kind, a camera coming back); when it changes, snap anything you smooth on screen
+instead of sliding it from the old view. `WorldToScreen` gives
 3D-target pixels and a depth; map them to window pixels (ImGui's) with `OutputRect`. `TryResolve` tells you where an
 anchor is now, on the main thread:
 
@@ -278,13 +318,20 @@ loader thread: a texture or mesh is drawn once `IsReady`, and `Error` says why i
 specify an unavailable resource are skipped. To use a texture or mesh in a retained scene while it is still loading,
 record the textured geometry or triangle mesh as usual; it starts drawing once ready. For `WireMesh` or line topology,
 record after `IsReady` (or rebuild once ready), because draw3d expands the edges through its width-aware line path.
+Record retained icons after `IsReady` as well, so their aspect ratio is known. Textures are limited to 4096² total
+pixels and 8192 pixels on either side. While draw3d is disabled, resource loads wait until it is enabled.
 You can dispose a handle when it is no longer needed; packets already queued may still draw it.
 
 ## 11. Status and limits
 
 - `IDraw3D.Status`: `Starting` until the first frame is drawn, then `Ready`; `Unavailable` (with `StatusReason`) if
-  the graphics backend failed and draw3d turned itself off for the session; `Disabled` when the player switched it
-  off. Your mod keeps working in every state; draws are simply not shown.
+  the graphics backend failed and draw3d turned itself off for the session; `Disabled` while the player has it
+  switched off (the `enabled` setting applies at once, no restart; `Camera` stays current). Your mod keeps working in
+  every state; draws are simply not shown, and frame sources are not called while disabled.
 - A frame holds at most `limits.max_vertices` vertices from all mods together (262 144 by default; 4 per line or
   character, 3 per triangle). Beyond it, further draws are skipped for that frame and counted.
 - Anchors and characters: up to 256 different anchors per frame.
+- Cost: you pay for what you draw, on the game thread while your frame source runs (the debug readout shows it per
+  mod). A single call costs a few tens of nanoseconds on top of its vertices, so for thousands of lines prefer
+  `Polyline` or `Lines(span)` (about three times cheaper per line than separate `Line` calls), and put draws that
+  share a style and an anchor next to each other: they merge into one draw.

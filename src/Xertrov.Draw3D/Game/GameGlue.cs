@@ -65,9 +65,20 @@ internal static unsafe class Targets {
 
     public static SceneKind Kind(byte scene3d, sbyte btlStatus) => SceneKinds.From(scene3d, btlStatus);
 
-    /// <summary>The output rectangle in window pixels; the window size comes from the render thread's reports too
-    ///     (Fahrenheit's ImGui display size when the overlay arrives in M3).</summary>
-    public static ScreenRect OutputRect(float outputAspect) => SnapshotCamera.Letterbox(_lastTarget, outputAspect);
+    private static Vector2 _lastWindow;
+
+    /// <summary>Called from <c>render_imgui</c> (render thread) with ImGui's display size: the game window's client
+    ///     area, which the back buffer fills.</summary>
+    public static void ReportWindow(Vector2 size) {
+        if (size.X >= 1 && size.Y >= 1 && float.IsFinite(size.X) && float.IsFinite(size.Y)) { _lastWindow = size; }
+    }
+
+    /// <summary>The output rectangle in window pixels: the picture of <paramref name="outputAspect"/> centred in the
+    ///     window (the last size ImGui reported; the 3D target's size until the first report). The window size comes
+    ///     from the previous Present, so for one frame after a resize it is the old one; the Overlay layer letterboxes
+    ///     again at Present (Draw3DModule.draw_overlay) and is never misplaced by it.</summary>
+    public static ScreenRect OutputRect(float outputAspect) =>
+        SnapshotCamera.Letterbox(_lastWindow.X >= 1 ? _lastWindow : _lastTarget, outputAspect);
 }
 
 /// <summary>Pre-compiles draw3d's methods at init (design 7): the render thread and the delegation must never JIT

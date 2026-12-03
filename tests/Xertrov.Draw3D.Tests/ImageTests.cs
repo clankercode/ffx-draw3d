@@ -62,7 +62,7 @@ public sealed class ImageTests {
         Assert.Throws<InvalidDataException>(() => Png.Decode(png, out _, out _));
     }
 
-    internal static byte[] PngBytes(int type, int depth, string scanline) {
+    internal static byte[] PngBytes(int type, int depth, string scanline, int size = 1) {
         using var png = new MemoryStream();
         png.Write(Convert.FromHexString("89504E470D0A1A0A"));
         void Chunk(string tag, byte[] body) {
@@ -77,7 +77,10 @@ public sealed class ImageTests {
             }
             BinaryPrimitives.WriteUInt32BigEndian(field, ~crc); png.Write(field);
         }
-        Chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, (byte)depth, (byte)type, 0, 0, 0]);
+        byte[] header = [0, 0, 0, 0, 0, 0, 0, 0, (byte)depth, (byte)type, 0, 0, 0];
+        BinaryPrimitives.WriteInt32BigEndian(header, size);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), size);
+        Chunk("IHDR", header);
         if (type == 3) { Chunk("PLTE", [0, 0, 0, 0xaa, 0xbb, 0xcc]); Chunk("tRNS", [255, 128]); }
         using var compressed = new MemoryStream();
         using (var z = new ZLibStream(compressed, CompressionLevel.Fastest, true)) {
@@ -96,6 +99,26 @@ public sealed class ImageTests {
         data[16] = (byte)bits; data[17] = (byte)origin;
         if (kind == 2) { data[12] = 1; data[14] = 2; }
         Assert.Equal(Convert.FromHexString(rgba), Tga.Decode([..data, ..Convert.FromHexString(pixels)], out _, out _));
+    }
+
+    [Theory]
+    [InlineData(true, 8192)]
+    [InlineData(false, 8192)]
+    [InlineData(true, 4096)]
+    [InlineData(false, 4096)]
+    public void tiny_files_cannot_force_full_image_allocation(bool png, int size) {
+        byte[] data = png ? PngBytes(0, 8, "", size) : new byte[23];
+        if (!png) {
+            data[2] = 10; data[16] = 32; data[18] = 0xff;
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(12), (ushort)size);
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), (ushort)size);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => {
+            if (png) { Png.Decode(data, out _, out _); }
+            else { Tga.Decode(data, out _, out _); }
+        });
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1024 * 1024);
     }
 
     [Fact]

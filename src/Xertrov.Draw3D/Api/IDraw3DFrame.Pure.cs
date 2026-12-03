@@ -7,7 +7,8 @@ namespace Xertrov.Draw3D.Api;
 ///     (the top of the style stack, <see cref="DrawStyle.Default"/> at the start). Calls with a non-finite position
 ///     or size draw nothing. Only valid inside the callback it was given to.</summary>
 public interface IDraw3DFrame {
-    /// <summary>The camera of the frame being drawn (for retained builds: of the last rendered frame).</summary>
+    /// <summary>The camera of the frame being drawn. In a retained build (<see cref="IDraw3DScene.Add"/>) it is not
+    ///     valid: retained geometry is recorded once, for every later camera.</summary>
     IDraw3DCamera Camera { get; }
     /// <summary>True when the game updated (ran its logic) since this source was last called. With a frame-rate
     ///     unlocker the game draws several frames per update; positions read from game memory only change on
@@ -25,7 +26,7 @@ public interface IDraw3DFrame {
     /// <summary>The current style (the top of the style stack).</summary>
     DrawStyle Style { get; }
     /// <summary>The current transform (the top of the transform stack): applied to every position recorded after
-    ///     it, anchors included (as an offset from the anchor).</summary>
+    ///     it. For positions relative to an anchor only its rotation and scale apply (the anchor is the origin).</summary>
     Matrix4x4 Transform { get; }
 
     /// <summary>Makes <paramref name="style"/> current until the matching <see cref="PopStyle"/>.</summary>

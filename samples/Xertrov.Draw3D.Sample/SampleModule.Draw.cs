@@ -60,6 +60,17 @@ public sealed partial class SampleModule {
         f.Label(Anchor.Player(GameSpace.Up * 30), "you", new LabelStyle { Text = new TextStyle { Color = Color4.White } });
         // docs:label end
 
+        // docs:tag begin
+        // A name tag: a plate shading from top to bottom, a border, a team stripe on its left edge and a second line.
+        // Sizes are draw3d pixels (a 1080-line target), so the tag looks the same at any resolution.
+        f.Label(Anchor.Player(GameSpace.Up * 30), "player 2", new LabelStyle {
+            Text = new TextStyle { Color = Color4.White, SizePx = 16 }, LiftPx = 64,
+            PlateTop = Color4.Rgba(0.10f, 0.22f, 0.36f, 0.85f), PlateBottom = Color4.Rgba(0.03f, 0.07f, 0.14f, 0.85f),
+            Border = Color4.Rgba(0.55f, 0.80f, 1f, 0.9f), Stripe = Color4.Orange, StripePx = 4,
+            SecondLine = "Lv 18", NoLeader = true,
+        });
+        // docs:tag end
+
         // docs:lines begin
         // Lines, a dashed path that marches along, and an arrow, all in one anchor scope: positions inside it are
         // offsets from the player's position this frame.
@@ -120,6 +131,19 @@ public sealed partial class SampleModule {
         }
         return $"draw3d {_d3.Status}, {cam.Kind}: player off screen";
         // docs:camera end
+    }
+
+    /// <summary>How big the tag is in window pixels: for placing ImGui next to it.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string measure_line() {
+        if (_d3 == null) { return ""; }
+        // docs:measure begin
+        // MeasureLabel and MeasureText give draw3d pixels (a 1080-line target); scale them to the window with the
+        // output rectangle's height.
+        Vector2 tag = _d3.MeasureLabel("player 2", new LabelStyle { Text = new TextStyle { SizePx = 16 }, SecondLine = "Lv 18", Stripe = Color4.Orange, StripePx = 4 });
+        float toWindow = _d3.Camera.OutputRect.Size.Y / 1080f;
+        // docs:measure end
+        return $"tag {tag.X * toWindow:0}x{tag.Y * toWindow:0} px, cuts {_d3.Camera.CutIndex}";
     }
 
 }

@@ -26,10 +26,12 @@ jobs:
         run: dotnet build Xertrov.Draw3D.slnx -c Release --no-restore -warnaserror
       - name: Test
         run: dotnet test tests/Xertrov.Draw3D.Tests/Xertrov.Draw3D.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+      - name: Package (as a release would)
+        run: scripts/package.sh "ci-${GITHUB_SHA::7}"
       - uses: actions/upload-artifact@v7
         with:
           name: xertrov.draw3d-ci
-          path: artifacts/deploy/rel/mods/
+          path: artifacts/package/*.zip
           if-no-files-found: error
 
   # The x86 JIT check (design section 10) on Windows with the x86 runtime: every method must be optimisable,

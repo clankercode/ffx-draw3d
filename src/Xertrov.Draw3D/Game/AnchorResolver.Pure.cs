@@ -27,9 +27,9 @@ internal readonly record struct ActorTables(nint PlayerActor, nint FieldActors, 
 ///     <item>PartyMember(slot) / Enemy(slot): battle Chr slot (party 0..0x13, enemies 0x14..0x1B) with
 ///         <c>in_battle</c> set → <c>Chr.actor</c>. Outside battle, PartyMember(0) is the player.</item>
 ///     </list>
-///     A position is the actor's root matrix translation (+0x200; the simulated position +0x0C when that row is not a
-///     plain translation). Under fps-unlock it steps at the tick rate: fps-unlock interpolates the drawn instance's
-///     world matrix, not this root (GameAddresses.ACTOR_ROOT_MATRIX).</summary>
+///     A position is where the actor is drawn: the first drawn instance's translation (GameAddresses.ACTOR_INSTANCES;
+///     interpolated between ticks under fps-unlock, so anchors move with the model at any frame rate), else the root
+///     matrix translation (+0x200), else the simulated position (+0x0C).</summary>
 internal static class AnchorResolver {
     public static void Resolve(IGameMemory mem, in ActorTables t, ReadOnlySpan<Anchor> anchors, Span<Vector4> positions) {
         for (int i = 0; i < anchors.Length; i++) {
@@ -52,15 +52,38 @@ internal static class AnchorResolver {
         return ActorPosition(mem, actor, out position);
     }
 
-    /// <summary>The actor's root matrix translation, or the simulated position when the matrix row is not a plain
-    ///     translation (w ≠ 1, non-finite).</summary>
+    /// <summary>Where the actor is drawn: its first drawn instance's translation (interpolated under fps-unlock) when
+    ///     it is usable and near the root; else the root matrix translation; else the simulated position (when the
+    ///     root row is not a plain translation: w ≠ 1, non-finite).</summary>
     public static bool ActorPosition(IGameMemory mem, nint actor, out Vector3 position) {
-        Vector3 drawn = mem.Vector(actor + GameAddresses.ACTOR_DRAWN_POS);
+        Vector3 root = mem.Vector(actor + GameAddresses.ACTOR_DRAWN_POS);
         float w = mem.Float(actor + GameAddresses.ACTOR_DRAWN_W);
-        if (Finite(drawn) && MathF.Abs(w - 1f) < 1e-3f) { position = drawn; return true; }
-        Vector3 p = mem.Vector(actor + GameAddresses.ACTOR_POS);
-        position = p;
-        return Finite(p);
+        if (!Finite(root) || MathF.Abs(w - 1f) >= 1e-3f) {
+            root = mem.Vector(actor + GameAddresses.ACTOR_POS);
+            if (!Finite(root)) { position = default; return false; }
+        }
+        position = DrawnInstance(mem, actor, out Vector3 drawn)
+                   && MathF.Abs(drawn.Y - root.Y) <= GameAddresses.DRAWN_MAX_DY
+                   && Vector3.DistanceSquared(drawn, root) <= GameAddresses.DRAWN_MAX_OFFSET * GameAddresses.DRAWN_MAX_OFFSET
+            ? drawn : root;
+        return true;
+    }
+
+    /// <summary>The translation of the actor's first drawn instance (GameAddresses.ACTOR_INSTANCES), game space.</summary>
+    private static bool DrawnInstance(IGameMemory mem, nint actor, out Vector3 drawn) {
+        drawn = default;
+        nint list = mem.Pointer(actor + GameAddresses.ACTOR_INSTANCES);
+        if (list == 0) { return false; }
+        uint count = (uint)mem.Pointer(list) & 0x7FFFFFFFu;
+        if (count == 0 || count > GameAddresses.INSTANCE_COUNT_MAX) { return false; }
+        nint array = mem.Pointer(list + 4);
+        nint mesh = array == 0 ? 0 : mem.Pointer(array);
+        nint world = mesh == 0 ? 0 : mem.Pointer(mesh + GameAddresses.MESH_WORLD);
+        if (world == 0) { return false; }
+        Vector3 t = mem.Vector(world + GameAddresses.WORLD_TRANSLATION);
+        if (!Finite(t)) { return false; }
+        drawn = new Vector3(-t.X, t.Y, t.Z);
+        return true;
     }
 
     private static bool Finite(Vector3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
@@ -89,8 +112,11 @@ internal static class AnchorResolver {
     }
 }
 
-/// <summary>The scene kind from <c>g_PhyreScene3D</c> and <c>g_BtlStatus</c> (GameAddresses).</summary>
+/// <summary>The scene kind from <c>g_PhyreScene3D</c> and <c>g_BtlStatus</c> (GameAddresses). Battle for any non-zero
+///     status: the load (3..0x16 and MsBtlReadManage's 4..0x22), the fight (1, 2: summons and overdrives run inside it,
+///     MsBattleProcess_Status 0x007917d0 only leaves 1/2 for the end) and the end (0x17..0x21: closing camera,
+///     fanfare, fade) (V, decompile; research/ffx/2026-11-23-battle-phase.md section 5).</summary>
 internal static class SceneKinds {
     public static SceneKind From(byte scene3d, sbyte btlStatus) =>
-        btlStatus is >= 1 and <= 0x16 ? SceneKind.Battle : scene3d != 0 ? SceneKind.Field3D : SceneKind.Field2D;
+        btlStatus != 0 ? SceneKind.Battle : scene3d != 0 ? SceneKind.Field3D : SceneKind.Field2D;
 }

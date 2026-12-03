@@ -38,9 +38,9 @@ public readonly record struct TextureOptions {
 
 /// <summary>Pixels for <see cref="IDraw3DContext.CreateTexture(TextureData)"/>.</summary>
 public readonly record struct TextureData {
-    /// <summary>Width in pixels (1 to 8192).</summary>
+    /// <summary>Width in pixels (1 to 8192; at most 4096² pixels total).</summary>
     public int Width { get; init; }
-    /// <summary>Height in pixels (1 to 8192).</summary>
+    /// <summary>Height in pixels (1 to 8192; at most 4096² pixels total).</summary>
     public int Height { get; init; }
     /// <summary>Rows top to bottom, 4 bytes per pixel in the order R, G, B, A (straight alpha):
     ///     <c>Width * Height * 4</c> bytes.</summary>

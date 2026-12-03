@@ -7,7 +7,9 @@ internal readonly record struct ImageMip(int Width, int Height, int Offset, int 
 internal sealed record Image(int Width, int Height, int Format, byte[] Bytes, ImageMip[] Mips) {
     public const int Rgba8 = 28, Bgra8 = 87;
     public static void ValidateSize(int width, int height) {
-        if (width is < 1 or > 8192 || height is < 1 or > 8192) { throw new InvalidDataException("image dimensions must be 1 to 8192"); }
+        if (width is < 1 or > 8192 || height is < 1 or > 8192 || width * height > 4096 * 4096) {
+            throw new InvalidDataException("image dimensions must be 1 to 8192, with at most 16,777,216 pixels");
+        }
     }
 }
 

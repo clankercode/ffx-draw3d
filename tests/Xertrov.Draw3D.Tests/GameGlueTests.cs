@@ -52,6 +52,69 @@ public unsafe class GameGlueTests {
         Assert.Equal(new Vector3(1, 2, 3), p);
     }
 
+    /// <summary>Lays out a drawn instance the way the game does (live, room 123): actor +0x830 -> list {count, array},
+    ///     array[0] -> mesh, mesh +4 -> a 3x4 world block whose floats 8..10 are the translation with x negated.</summary>
+    private static void DrawnMesh(FakeMemory mem, nint actor, Vector3 drawn, uint count = 1, int skip = 0) {
+        nint list = actor + 0x10000, array = list + 0x100, mesh = list + 0x200, world = list + 0x300;
+        mem.Pointers[actor + GameAddresses.ACTOR_INSTANCES] = list;
+        mem.Pointers[list] = (nint)count;
+        mem.Pointers[list + 4] = array;
+        mem.Pointers[array] = mesh;
+        mem.Pointers[mesh + GameAddresses.MESH_WORLD] = world;
+        mem.Vectors[world + GameAddresses.WORLD_TRANSLATION] = new Vector3(-drawn.X, drawn.Y, drawn.Z);
+        _ = skip;
+    }
+
+    [Fact]
+    public void anchors_follow_the_drawn_instance_between_ticks() {
+        // live (instance 27, room 123, fixed 60 fps): walking, the drawn mesh trails the root by half a step; at rest
+        // the three agree. The drawn instance is where the model is on screen.
+        var mem = new FakeMemory();
+        const nint ACTOR = 0x5000;
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_POS] = new Vector3(-459.91f, 0, 33.59f);
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = new Vector3(-459.91f, 0, 31.70f);
+        mem.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        DrawnMesh(mem, ACTOR, new Vector3(-459.91f, 0, 27.65f));
+        var t = new ActorTables(ACTOR, 0, 0, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(new Vector3(-459.91f, 0, 27.65f), p);
+    }
+
+    [Fact]
+    public void drawn_instance_falls_back_to_the_root_when_unusable() {
+        var mem = new FakeMemory();
+        const nint ACTOR = 0x5000;
+        Vector3 root = new(10, -2, 30);
+        mem.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+        mem.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        var t = new ActorTables(ACTOR, 0, 0, 0, false);
+        // no instance list
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(root, p);
+        // an empty list, a list with a silly count, a non-finite translation, a translation far from the root
+        foreach (Action<FakeMemory> bad in new Action<FakeMemory>[] {
+            m => DrawnMesh(m, ACTOR, new Vector3(11, -2, 30), count: 0),
+            m => DrawnMesh(m, ACTOR, new Vector3(11, -2, 30), count: 100000),
+            m => DrawnMesh(m, ACTOR, new Vector3(float.NaN, 0, 0)),
+            m => DrawnMesh(m, ACTOR, root + new Vector3(40, 0, 0)),         // too far for interpolation lag
+            m => DrawnMesh(m, ACTOR, root + GameSpace.Up * 15),             // a model part (a head mesh first)
+        }) {
+            var m = new FakeMemory();
+            m.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+            m.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+            bad(m);
+            Assert.True(AnchorResolver.Resolve(m, t, Anchor.Player(), out p));
+            Assert.Equal(root, p);
+        }
+        // the high bit of the count is a flag, not part of the count
+        var f = new FakeMemory();
+        f.Vectors[ACTOR + GameAddresses.ACTOR_DRAWN_POS] = root;
+        f.Floats[ACTOR + GameAddresses.ACTOR_DRAWN_W] = 1f;
+        DrawnMesh(f, ACTOR, new Vector3(11, -2, 30), count: 0x80000001);
+        Assert.True(AnchorResolver.Resolve(f, t, Anchor.Player(), out p));
+        Assert.Equal(new Vector3(11, -2, 30), p);
+    }
+
     [Fact]
     public void actor_at_resolves_a_slot_pointer_inside_the_array_and_in_use() {
         var mem = new FakeMemory();
@@ -154,6 +217,25 @@ public unsafe class GameGlueTests {
     }
 
     [Fact]
+    public void a_stale_window_explains_the_widerscreen_resize_offset() {
+        // the Widerscreen check (notes draw3d-widerscreen-check): after 5120x1440 -> 1080x1440 the overlay was 2020 px
+        // right of its anchor. Letterboxing the new 3:4 picture into the old window gives exactly that offset; the
+        // Overlay layer therefore letterboxes into the size of the back buffer it draws to (draw_overlay)
+        const float tall = 1080f / 1440f;
+        ScreenRect stale = SnapshotCamera.Letterbox(new Vector2(5120, 1440), tall);
+        ScreenRect fresh = SnapshotCamera.Letterbox(new Vector2(1080, 1440), tall);
+        Assert.Equal(2020f, stale.X - fresh.X, 2);
+        Assert.Equal(new ScreenRect { Width = 1080, Height = 1440 }, fresh);
+    }
+
+    [Fact]
+    public void the_overlay_letterboxes_at_present() {
+        // source scan: draw_overlay must not use the main thread's rectangle while ImGui reports a display size
+        string src = File.ReadAllText(Path.Combine(ApiDocsSnippetTests.Repo(), "src", "Xertrov.Draw3D", "Draw3DModule.Overlay.cs"));
+        Assert.Contains("SnapshotCamera.Letterbox(_display, p.OutputAspect)", src);
+    }
+
+    [Fact]
     public void snapshot_camera_projects_like_camera_math() {
         Matrix4x4 gameVp = CameraMathTests.GameVp(new Vector3(0, -20, -50), new Vector3(0, -5, 40));
         CameraSnapshot s = CameraSnapshot.From(gameVp, new Vector2(1920, 1080), SceneKind.Field3D, 7, 1, 2000, 0.87f, 16f / 9f);
@@ -173,7 +255,12 @@ public unsafe class GameGlueTests {
         Assert.Equal(SceneKind.Field2D, Targets_Kind(0, 0));
         Assert.Equal(SceneKind.Battle, Targets_Kind(1, 2));
         Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x10));
-        Assert.Equal(SceneKind.Field3D, Targets_Kind(1, 0x17));
+        // the battle's closing camera, fanfare and fade (0x17..0x21) are still the battle (R9: Kind stays Battle
+        // until the status is 0; summons and overdrives run inside status 1, MsBattleProcess_Status 0x007917d0)
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x17));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x21));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(0, 0x22));             // whatever the 3D flag says
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, -1));               // any non-zero status
     }
 
     private static SceneKind Targets_Kind(byte s3d, sbyte btl) => SceneKinds.From(s3d, btl);

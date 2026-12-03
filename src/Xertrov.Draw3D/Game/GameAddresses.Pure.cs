@@ -18,8 +18,8 @@ internal static class GameAddresses {
     public const int SCENE_RENDERER = 0xD0, SCENE_CAMERA = 0xDC;
     /// <summary>0x00ccb9c0 byte <c>g_PhyreScene3D</c>: 1 = real-time 3D scene, 0 = pre-rendered 2D room (V).</summary>
     public const nint G_SCENE_3D = 0x8CB9C0;
-    /// <summary>0x0112a8e0 i8 <c>g_BtlStatus</c>: 0 field, 1/2 fight running, 3..0x16 loading, 0x17.. ending (V, ff33
-    ///     control BattlePhase.Pure.cs).</summary>
+    /// <summary>0x0112a8e0 i8 <c>g_BtlStatus</c>: 0 field, 1/2 fight running (summons and overdrives included),
+    ///     3..0x16 loading, 0x17..0x21 ending (V, MsBattleProcess_Status 0x007917d0; ff33 control BattlePhase.Pure.cs).</summary>
     public const nint G_BTL_STATUS = 0xD2A8E0;
     /// <summary>0x01300788 u32 <c>g_PlayerActor</c> (<c>Sg_GetPlayer</c> 0x0082d860 returns it) (V).</summary>
     public const nint G_PLAYER_ACTOR = 0xF00788;
@@ -34,11 +34,26 @@ internal static class GameAddresses {
     /// <summary>Actor +0x1d0: the root matrix <c>Ch_DrawMain</c> draws the model with (row vectors, model mm → game
     ///     units, scale 0.001); its row 3 (+0x200) is the root position in game space (live, instance 27: equals +0x0C,
     ///     w = 1) (V). fps-unlock does NOT write it between ticks: it keeps it as the truth and corrects the instance's
-    ///     world matrix at draw time (FrameHooks.Corrections, delta = truth⁻¹ × drawn), so this still steps at the tick
-    ///     rate; following the interpolated model needs the instance's submitted world matrix (task in progress).</summary>
+    ///     world matrix at draw time (FrameHooks.Corrections, delta = truth⁻¹ × drawn), so this steps at the tick rate;
+    ///     anchors read the drawn instance first (<see cref="ACTOR_INSTANCES"/>).</summary>
     public const int ACTOR_ROOT_MATRIX = 0x1D0, ACTOR_DRAWN_POS = 0x200, ACTOR_DRAWN_W = 0x20C;
     /// <summary>Actor +2: nonzero while the slot is in use (<c>Ch_Allocate</c> sets it) (source).</summary>
     public const int ACTOR_IN_USE = 0x2;
+    /// <summary>Actor +0x830: the primary instance list Ch_DrawMain fills (graphicCharacterInstanceSetWorldMatrix
+    ///     0x0063c3e0): u32 count (bit 31 a flag) at +0, mesh pointer array at +4. Each mesh's +4 points at its world
+    ///     block, a 3x4 matrix of three axis columns then the translation: floats 8..10 (+0x20) = (-x, y, z) in game
+    ///     space. Under fps-unlock this is the interpolated, drawn position (it trails the root by half a step at 60 fps
+    ///     walking; at rest all agree). (V live: instance 27, room 123, 2026-12-03; corrects the static +0x0c/+0x1c/+0x2c
+    ///     in research/ffx/2026-12-03-draw3d-anchors.md section 7.)</summary>
+    public const int ACTOR_INSTANCES = 0x830, MESH_WORLD = 0x4, WORLD_TRANSLATION = 0x20;
+    /// <summary>How far the drawn instance may be from the root and still count as the root's mesh. Interpolation lag
+    ///     is along the walk (under one tick of movement, about 5 units walking at 60 fps, more on a chocobo) and
+    ///     rarely vertical; a mixed rig's first mesh can be a model part (a head, a hat: research section 7, the
+    ///     ByMdlID path), offset mostly upwards. Beyond either bound the root is used (a jump or fall then steps at
+    ///     the tick rate).</summary>
+    public const float DRAWN_MAX_OFFSET = 32f, DRAWN_MAX_DY = 4f;
+    /// <summary>Instance lists longer than this are not trusted.</summary>
+    public const int INSTANCE_COUNT_MAX = 256;
     /// <summary>0x011334d4 Chr* battle actors (<c>g_BtlChrTop</c>, Fahrenheit <c>player_characters</c>): 31 × 0xF90;
     ///     party/aeons 0..0x13, enemies 0x14..0x1B; <c>in_battle</c> +0xDC8; <c>Chr.actor</c> +0 (V static,
     ///     ff33-chief battleanchor findings 2026-12-03).</summary>

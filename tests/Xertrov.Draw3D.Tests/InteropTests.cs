@@ -103,6 +103,9 @@ public class InteropTests {
         string hlsl = File.ReadAllText(Path.Combine(Repo.Src, "Shaders", "draw3d.hlsl"));
         Assert.Contains("float4 AnchorPos[256];", hlsl);
         Assert.Contains("float  FocalY;", hlsl);
+        // cbuffer Item: float4x4 (64) + Tint, Outline (32) + Pulse + Plane (16) + Extra, Accent, Shape (48)
+        Assert.Equal(160, ItemConstants.SIZE);
+        Assert.Contains("float4 Shape;", hlsl);
     }
 
     [Fact]
