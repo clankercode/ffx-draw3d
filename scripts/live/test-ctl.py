@@ -60,7 +60,8 @@ def main() -> int:
     expect("a scratch port (27337) connects", code == 2 and calls == [("127.0.0.1", 27337)])
     code, _ = run(ctl, calls, "0", {})
     expect("port 0 refused", code == 3 and not calls)
-    code = ctl.main(["ctl.py"])
+    with contextlib.redirect_stderr(io.StringIO()):
+        code = ctl.main(["ctl.py"])
     expect("no port given: usage, no connection", code == 2 and not calls)
     print(f"{len(failures)} failure(s)")
     return 1 if failures else 0

@@ -34,7 +34,10 @@ case $1 in
             dir=$D3_FH_HOME/logs/20260101_00000$(grep -c '^launch$' "$FAKE_ROOT/calls")
             mkdir "$dir"
             printf '%s\n' '2026-01-01 00:00:03Z | [Info] version 0.1.0+abcdef0' > "$dir/Xertrov.Draw3D.Draw3DModule.log"
-            if [[ $FAKE_CASE != missing-stats ]]; then
+            if [[ $FAKE_CASE == legacy-stats ]]; then
+                # The format before 139105a (no p99, no over-budget count, one callback kind) must not count as evidence.
+                printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, empty 0, faults 0/0, late 90/89/1, after post 80/78/2, build us p50/mean/max 5/6/7 (100), delegation us p50/mean/max (the callback less the build) 1/2/3 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
+            elif [[ $FAKE_CASE != missing-stats ]]; then
                 printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, empty 0, faults 0/0, late 90/89/1, after post 80/78/2, build us p50/p99/mean/max 5/6/6/7 over 1000: 0 (100), delegation us (exclusive: the callback less the build) p50/p99/mean/max 1/2/2/3 over 50: 0 (100), delegation us (inclusive: the whole callback) p50/p99/mean/max 6/8/8/10 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
             fi
         fi
@@ -154,6 +157,7 @@ run_case rpc-fail menu 27 '' fail launch,stop 'RPC checkpoint.load failed'
 run_case wrong-room menu 27 '' fail launch,stop 'did not land in its expected room'
 run_case missing-log menu 27 '' fail launch,stop 'new Fahrenheit log directory'
 run_case missing-stats menu 27 '' fail launch,stop 'matching stats'
+run_case legacy-stats cost 27 '' fail launch,stop 'matching stats'
 run_case wrong-mode esc 27 '' fail launch,stop 'mode paused'
 run_case term menu 27 '' 143 launch,stop
 run_case menu menu 28 28 0 launch,stop 'after post 80/78/2'

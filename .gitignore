@@ -5,3 +5,4 @@ private/
 /tools/fxcw/*.exe
 /tools/fxcw/pfx/
 *.dll.bak
+__pycache__/

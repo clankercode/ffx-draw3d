@@ -6,7 +6,11 @@ Proton (DXVK, D3D11 feature level 0xB000) with Fahrenheit alpha12, fps-unlock at
 or `battle.start`. Screenshots are in the progress gallery (`~/served-html/ffx-draw3d/progress/`) unless a path is
 given. Game addresses and their confidence are in ff33 `research/ffx/2026-12-03-draw3d-injection.md`.
 `scripts/live/proof-run.sh esc|menu|resize|stress|cost` repeats the Esc, field menu, resize, stress timing and
-callback cost checks on a tmc instance (it restores the settings and load order it changes). Every control call goes
+callback cost checks on an assigned scratch tmc instance. It fails closed: it refuses instance 21 and occupied slots
+or ports before any side effect, stops only the instance it launched (checked by its launch slug), reads only the new
+log of its own launch, fails on any rejected call, wrong mode or room, missing shot or missing stats field, and restores
+the settings and load order byte for byte after the game has stopped (`scripts/live/test-proof-run.sh`: 19 cases with
+every external command faked, run in CI). It has not yet been run against a live game in this form. Every control call goes
 through `scripts/live/ctl.py`, which refuses instance 21's port (27331) and the live servers' ports before connecting
 (`scripts/live/test-ctl.py`, run in CI).
 
