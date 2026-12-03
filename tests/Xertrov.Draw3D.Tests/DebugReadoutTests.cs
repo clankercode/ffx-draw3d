@@ -1,5 +1,6 @@
 using System.Numerics;
 using Xertrov.Draw3D.Api;
+using Xertrov.Draw3D.Interop;
 using Xertrov.Draw3D.Maths;
 using Xertrov.Draw3D.Render;
 using Xunit;
@@ -153,6 +154,46 @@ public class DebugReadoutTests {
         Assert.False(stale.ScreenToWorldRay(new Vector2(960, 540), out _));
         Assert.Same(stale, cam.ForReader(t0 + 2 * f));           // built once, no allocation per read
         Assert.Same(SnapshotCamera.None, SnapshotCamera.None.ForReader(t0));
+    }
+
+    // review r1 N1: a field dropped from StateDiff.First would make dev.state_check pass falsely. Every field of the
+    // saved state (found by reflection, so a new field is covered or this test fails on its type) and every word of the
+    // viewports, scissors and blend factor in use must be compared.
+    [Fact]
+    public unsafe void the_state_check_compares_every_saved_field_and_target() {
+        static SavedState Base() {
+            SavedState a = default;
+            a.ViewportCount = a.ScissorCount = (uint)D3D.VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+            return a;
+        }
+        SavedState a = Base();
+        foreach (var f in typeof(SavedState).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)) {
+            if (f.FieldType == typeof(SavedState.Viewports) || f.FieldType == typeof(SavedState.Rects)
+                || f.FieldType == typeof(SavedState.Floats4)) { continue; }   // word by word below
+            object box = Base();
+            if (f.FieldType.IsPointer) { f.SetValue(box, System.Reflection.Pointer.Box((void*)0x1234, f.FieldType)); }
+            else if (f.FieldType == typeof(uint)) { f.SetValue(box, (uint)f.GetValue(box)! ^ 0x5Au); }
+            else { Assert.Fail($"SavedState.{f.Name}: a {f.FieldType} field; extend this test and StateDiff.First"); }
+            SavedState b = (SavedState)box;
+            Assert.True(StateDiff.First(&a, &b) != null, $"SavedState.{f.Name} is not compared");
+        }
+        (string name, int offset, int size)[] arrays = [
+            ("Viewport", (int)((byte*)&a.Viewport - (byte*)&a), sizeof(SavedState.Viewports)),
+            ("Scissor", (int)((byte*)&a.Scissor - (byte*)&a), sizeof(SavedState.Rects)),
+            ("BlendFactor", (int)((byte*)&a.BlendFactor - (byte*)&a), sizeof(SavedState.Floats4)),
+        ];
+        foreach ((string name, int offset, int size) in arrays) {
+            for (int k = 0; k < size; k += 4) {
+                SavedState b = Base();
+                *(uint*)((byte*)&b + offset + k) ^= 0x5A5A5A5Au;
+                Assert.True(StateDiff.First(&a, &b) != null, $"SavedState.{name} byte {k} is not compared");
+            }
+        }
+        for (int w = 0; w < sizeof(SavedTargets) / 4; w++) {
+            SavedTargets ta = default, tb = default;
+            ((uint*)&tb)[w] ^= 0x5A5A5A5Au;
+            Assert.NotNull(StateDiff.First(&a, &a, &ta, &tb));
+        }
     }
 
     [Fact]

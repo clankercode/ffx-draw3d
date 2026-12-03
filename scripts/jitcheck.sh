@@ -52,6 +52,11 @@ done
 harness=$(ls "$root"/artifacts/build/JitCheck/Release/net10.0/jitcheck.dll)
 
 export WINEPREFIX=$pfx WINEDEBUG=-all WINEDLLPATH="$proton_files/lib/vkd3d:$proton_files/lib/wine"
+# One run at a time per prefix: concurrent runs share its wineserver and registry, and a run that caught another's
+# prefix update once got an empty winepath, so the JIT summary went nowhere (review r1 N6).
+mkdir -p "$cache"
+exec 9>"$cache/pfx.lock"
+flock -w 600 9 || { echo "jitcheck: another jitcheck held $cache/pfx.lock for 10 minutes" >&2; exit 2; }
 if [ ! -d "$pfx/drive_c/Program Files (x86)/dotnet" ]; then
     mkdir -p "$pfx"
     "$wine" wineboot -i >/dev/null 2>&1 || true
@@ -61,11 +66,15 @@ fi
 
 work=$(mktemp -d "$cache/run.XXXXXX")
 summary=$work/summary.txt
+wpath() { "$wine" winepath -w "$1" 2>/dev/null || true; }
+w_summary=$(wpath "$summary"); w_harness=$(wpath "$harness"); w_dll=$(wpath "$dll"); w_fh=$(wpath "$fh_bin")
+for w in "$w_summary" "$w_harness" "$w_dll" "$w_fh"; do
+    [ -n "$w" ] || { echo "jitcheck: winepath gave no Windows path (a busy or broken prefix: $pfx)" >&2; exit 2; }
+done
 set +e
 DOTNET_TieredCompilation=0 DOTNET_JitDisasmSummary=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
-DOTNET_JitStdOutFile="$("$wine" winepath -w "$summary" 2>/dev/null)" \
-    "$wine" 'C:\Program Files (x86)\dotnet\dotnet.exe' "$("$wine" winepath -w "$harness")" \
-    "$("$wine" winepath -w "$dll")" "$("$wine" winepath -w "$fh_bin")" > "$work/out.txt" 2>&1
+DOTNET_JitStdOutFile="$w_summary" \
+    "$wine" 'C:\Program Files (x86)\dotnet\dotnet.exe' "$w_harness" "$w_dll" "$w_fh" > "$work/out.txt" 2>&1
 rc=$?
 set -e
 sed -i 's/\r$//' "$work/out.txt" "$summary" 2>/dev/null || true   # wine writes CRLF
