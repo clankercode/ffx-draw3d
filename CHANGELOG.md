@@ -16,3 +16,9 @@ change.
   `DrawStyle.Softness` for points; `Path(points, DashStyle, style)` with gap and offset (marching dashes).
 - `AddFrameSource` returns an `IDraw3DSourceHandle` (`Disabled`, `DisabledReason`) instead of a bare
   `IDisposable` (source-compatible; recompile against this version).
+- `IDraw3D.TryResolve(anchor, out position)`: where an anchor is now (main thread), for ImGui tags and readouts.
+- `Billboards(span, style)` (one draw for many camera-facing squares, each with size, colour and rotation) and
+  `DrawStyle.MinPixels`/`MaxPixels` for world sizes on screen.
+- The game-space constants class is `GameSpace` (`GameSpace.Up`, `GameSpace.GroundDepthBias`); it was `Draw3D`,
+  which collided with the `Xertrov.Draw3D` namespace in consumers' code.
+- The sample mod `xertrov.draw3d-sample` and `docs/api.md`, whose code blocks are the sample's source.

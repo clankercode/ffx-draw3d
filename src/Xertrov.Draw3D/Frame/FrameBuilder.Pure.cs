@@ -345,7 +345,7 @@ internal sealed class FrameBuilder {
             for (int i = 0; i < src.TriCount; i++) {
                 MeshVert v = src.Tris[i];
                 bool anchored = v.Anchor >= 0;
-                if (!identity) { v.P = Xf(v.P, t, anchored); v.N = Shapes.SafeNormal(Vector3.TransformNormal(v.N, t), Api.Draw3D.Up); }
+                if (!identity) { v.P = Xf(v.P, t, anchored); v.N = Shapes.SafeNormal(Vector3.TransformNormal(v.N, t), GameSpace.Up); }
                 v.Anchor = anchored ? anchorMap[(int)v.Anchor] : v.Anchor;
                 target.Tris[target.TriCount++] = v;
             }

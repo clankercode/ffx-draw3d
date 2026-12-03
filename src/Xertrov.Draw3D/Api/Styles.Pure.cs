@@ -17,7 +17,7 @@ public readonly record struct DrawStyle {
     public DepthMode Depth { get; init; }
     /// <summary>Pulls the draw towards the camera by this fraction of its distance (0.002 = 0.2 %), so shapes lying
     ///     on the floor do not flicker against it. The on-screen position does not change. Null = automatic:
-    ///     <see cref="Draw3D.GroundDepthBias"/> for ground shapes (rings, discs, grids, sectors, marker rings, volume
+    ///     <see cref="GameSpace.GroundDepthBias"/> for ground shapes (rings, discs, grids, sectors, marker rings, volume
     ///     floors), none for the rest.</summary>
     public float? DepthBias { get; init; }
     /// <summary>How the draw blends with what is behind it.</summary>
@@ -149,8 +149,8 @@ public readonly record struct PointVertex {
     public float Size { get; init; }
 }
 
-/// <summary>Constants for game space.</summary>
-public static class Draw3D {
+/// <summary>Directions and constants of game space (the game's y axis points down).</summary>
+public static class GameSpace {
     /// <summary>Up in game space: the game's y axis points down.</summary>
     public static Vector3 Up => new(0f, -1f, 0f);
     /// <summary>Down in game space.</summary>

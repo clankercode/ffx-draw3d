@@ -10,7 +10,7 @@ internal static class DemoScene {
     private static readonly string[] ENEMY_NAMES = ["enemy 0", "enemy 1", "enemy 2", "enemy 3", "enemy 4", "enemy 5", "enemy 6", "enemy 7"];
 
     public static void Draw(IDraw3DFrame f) {
-        Vector3 up = Api.Draw3D.Up;
+        Vector3 up = GameSpace.Up;
         f.PushAnchor(Anchor.Player());
 
         // ground: a ring under the player, a grid and a sector beside them (world-width bands, widened in the floor)

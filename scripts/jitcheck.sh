@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # jitcheck.sh <mod.dll> [fahrenheit bin dir]: fails when the x86 JIT cannot optimise a method of the DLL.
+# The DLL's dependencies resolve from its folder, the Fahrenheit bin and the sibling mod folders (so a consumer's
+# DLL next to xertrov.draw3d/ in a mods/ tree checks too, e.g. the sample under artifacts/deploy/rel/mods/).
 #
 # Why: Fahrenheit alpha12's Stage 0 debugger continues clrjit's internal "implementation limit" exception, so a
 # method the JIT would silently compile with MinOpts instead crashes the game with a stack overflow inside clrjit

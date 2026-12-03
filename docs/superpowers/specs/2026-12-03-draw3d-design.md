@@ -211,7 +211,7 @@ pattern).
 ### 4.3 Space and conventions
 
 - **API space = game world space**: the units and axes of `chr_pos_vec`, nav meshes and trigger volumes, **y down**.
-  Consumers pass what they read from game memory. `Draw3D.Up` = (0, -1, 0).
+  Consumers pass what they read from game memory. `GameSpace.Up` = (0, -1, 0) (renamed from `Draw3D` after M2: the class name collided with the namespace).
 - Backend VP = `S · VP_cam · Z` (one matrix per frame, built on the CPU in pure tested code).
 - Colours are `Color4` (straight alpha, 0..1) with byte/hex helpers; textures sampled as stored.
 - Sizes: `World` units or screen `Pixels` (per primitive, `SizeMode`). Pixel sizes use the live viewport, so they

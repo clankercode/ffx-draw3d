@@ -71,10 +71,6 @@ M DepthMode Test = 0
 M DepthMode TestWrite = 1
 M DepthMode XRay = 2
 M DepthMode Always = 3
-T Draw3D static class
-M Draw3D const float GroundDepthBias
-M Draw3D System.Numerics.Vector3 Down { get;  }
-M Draw3D System.Numerics.Vector3 Up { get;  }
 T Draw3DStatus enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
 M Draw3DStatus Starting = 0
 M Draw3DStatus Ready = 1
@@ -99,6 +95,10 @@ M DrawStyle float? XRayAlpha { get; init; }
 M DrawStyle bool Equals(DrawStyle)
 M DrawStyle static DrawStyle Of(Color4)
 M DrawStyle static DrawStyle Of(Color4, float)
+T GameSpace static class
+M GameSpace const float GroundDepthBias
+M GameSpace System.Numerics.Vector3 Down { get;  }
+M GameSpace System.Numerics.Vector3 Up { get;  }
 T IDraw3D interface
 M IDraw3D int ApiMajor { get;  }
 M IDraw3D int ApiMinor { get;  }
@@ -106,6 +106,7 @@ M IDraw3D IDraw3DCamera Camera { get;  }
 M IDraw3D Draw3DStatus Status { get;  }
 M IDraw3D string? StatusReason { get;  }
 M IDraw3D IDraw3DContext CreateContext(string, string)
+M IDraw3D bool TryResolve(Anchor, out System.Numerics.Vector3)
 T IDraw3DCamera interface
 M IDraw3DCamera float Aspect { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Eye { get;  }

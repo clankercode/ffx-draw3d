@@ -43,7 +43,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     /// <summary>Label defaults (<see cref="LabelStyle"/>), pixels.</summary>
     public const float LABEL_LIFT_PX = 28f;
 
-    private static readonly Vector3 UP = Api.Draw3D.Up;
+    private static readonly Vector3 UP = GameSpace.Up;
     private static readonly Color4 PLATE = Color4.Rgba(0.05f, 0.06f, 0.09f, 0.72f);
     private static readonly Color4 OUTLINE = Color4.Rgba(0, 0, 0, 0.85f);
 
@@ -186,7 +186,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _rgba = (s.Color ?? Color4.White).ToRgba8();
         float t = Positive(s.Thickness) ? s.Thickness : (s.Size == SizeMode.World ? DEFAULT_WORLD : DEFAULT_PX);
         _width = s.Size == SizeMode.World ? -t : t;
-        _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? Api.Draw3D.GroundDepthBias : 0f);
+        _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? GameSpace.GroundDepthBias : 0f);
         _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
         _param = 0;
         _flags = ItemFlags.None;

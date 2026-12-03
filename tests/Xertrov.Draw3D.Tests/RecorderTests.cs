@@ -22,7 +22,7 @@ public class RecorderTests {
         // widening sank half of each segment into the floor at grazing angles)
         (Recorder r, FramePacket p) = New();
         r.Ring(A, 10);                                                        // automatic world-width band
-        Assert.Equal(Api.Draw3D.Up, p.Items[0].Plane);
+        Assert.Equal(GameSpace.Up, p.Items[0].Plane);
         r.WireCircle(B, 5, new Vector3(0, 2, 0), DrawStyle.Of(Color4.Red, 0.5f) with { Size = SizeMode.World });
         Assert.Equal(new Vector3(0, 1, 0), p.Items[1].Plane);                  // normalised
         r.WireCircle(B, 5, Vector3.UnitY, DrawStyle.Of(Color4.Red, 2));       // pixel width: screen-space line
@@ -234,7 +234,7 @@ public class RecorderTests {
         (Recorder r, FramePacket p) = New();
         r.Ring(A, 10);
         Assert.True(p.LineCount > 0);
-        Assert.All(p.Lines[..p.LineCount], v => Assert.Equal(Api.Draw3D.GroundDepthBias, v.DepthBias));
+        Assert.All(p.Lines[..p.LineCount], v => Assert.Equal(GameSpace.GroundDepthBias, v.DepthBias));
         // a ground ring is a world-width band of 12 % of its radius
         Assert.All(p.Lines[..p.LineCount], v => Assert.Equal(-10 * Recorder.RING_WIDTH_FRACTION, v.Width, 5));
         int before = p.LineCount;
@@ -248,13 +248,13 @@ public class RecorderTests {
     [Fact]
     public void flat_grid_and_disc_get_ground_bias_vertical_ones_do_not() {
         (Recorder r, FramePacket p) = New();
-        r.Grid(A, Api.Draw3D.Up, 1, 2);
-        Assert.All(p.Lines[..p.LineCount], v => Assert.Equal(Api.Draw3D.GroundDepthBias, v.DepthBias));
+        r.Grid(A, GameSpace.Up, 1, 2);
+        Assert.All(p.Lines[..p.LineCount], v => Assert.Equal(GameSpace.GroundDepthBias, v.DepthBias));
         int before = p.LineCount;
         r.Grid(A, Vector3.UnitX, 1, 2);
         Assert.All(p.Lines[before..p.LineCount], v => Assert.Equal(0f, v.DepthBias));
-        r.Disc(A, 3, Api.Draw3D.Down);
-        Assert.All(p.Tris[..p.TriCount], v => Assert.Equal(Api.Draw3D.GroundDepthBias, v.DepthBias));
+        r.Disc(A, 3, GameSpace.Down);
+        Assert.All(p.Tris[..p.TriCount], v => Assert.Equal(GameSpace.GroundDepthBias, v.DepthBias));
     }
 
     [Fact]

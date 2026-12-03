@@ -1,4 +1,5 @@
 using System.Numerics;
+using Xertrov.Draw3D.Api;
 
 namespace Xertrov.Draw3D.Geometry;
 
@@ -30,7 +31,7 @@ internal static class Shapes {
     /// <summary>Two unit vectors perpendicular to <paramref name="normal"/> and each other, with
     ///     <c>u × v = normal</c> (normalised).</summary>
     public static void Basis(Vector3 normal, out Vector3 u, out Vector3 v) {
-        Vector3 n = SafeNormal(normal, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(normal, GameSpace.Up);
         Vector3 helper = MathF.Abs(n.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
         u = Vector3.Normalize(Vector3.Cross(helper, n));
         v = Vector3.Cross(n, u);
@@ -51,7 +52,7 @@ internal static class Shapes {
     ///     counter-clockwise seen from the normal's tip.</summary>
     public static void Arc(ILineSink sink, Vector3 c, float r, Vector3 normal, Vector3 start, float sweep, int segments) {
         if (!Finite(c) || !Positive(r) || !float.IsFinite(sweep) || segments < 1) { return; }
-        Vector3 n = SafeNormal(normal, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(normal, GameSpace.Up);
         Basis(n, out Vector3 u0, out _);
         Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
         Vector3 v = Vector3.Cross(n, u);
@@ -100,7 +101,7 @@ internal static class Shapes {
     ///     <paramref name="height"/>: two rims and four side lines.</summary>
     public static void WireCylinder(ILineSink sink, Vector3 baseCentre, Vector3 axis, float r, float height) {
         if (!Finite(baseCentre) || !Positive(r) || !Positive(height)) { return; }
-        Vector3 n = SafeNormal(axis, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(axis, GameSpace.Up);
         Vector3 top = baseCentre + n * height;
         int s = Segments(r);
         Circle(sink, baseCentre, r, n, s);
@@ -123,7 +124,7 @@ internal static class Shapes {
     public static void WireCapsule(ILineSink sink, Vector3 a, Vector3 b, float r) {
         if (!Finite(a) || !Finite(b) || !Positive(r)) { return; }
         Vector3 axis = b - a;
-        Vector3 n = SafeNormal(axis, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(axis, GameSpace.Up);
         Basis(n, out Vector3 u, out Vector3 v);
         int s = Segments(r);
         Circle(sink, a, r, n, s);
@@ -182,7 +183,7 @@ internal static class Shapes {
     // ---------------- solids ----------------
 
     private static void Tri(ITriSink sink, Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc) {
-        Vector3 n = SafeNormal(Vector3.Cross(b - a, c - a), Api.Draw3D.Up);
+        Vector3 n = SafeNormal(Vector3.Cross(b - a, c - a), GameSpace.Up);
         sink.Vertex(a, n, ua); sink.Vertex(b, n, ub); sink.Vertex(c, n, uc);
     }
 
@@ -248,7 +249,7 @@ internal static class Shapes {
     ///     <paramref name="normal"/>.</summary>
     public static void Sector(ITriSink sink, Vector3 c, float r, Vector3 normal, Vector3 start, float sweep) {
         if (!Finite(c) || !Positive(r) || !float.IsFinite(sweep) || sweep == 0) { return; }
-        Vector3 n = SafeNormal(normal, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(normal, GameSpace.Up);
         Basis(n, out Vector3 u0, out _);
         Vector3 u = SafeNormal(start - Vector3.Dot(start, n) * n, u0);
         Vector3 v = Vector3.Cross(n, u);
@@ -266,7 +267,7 @@ internal static class Shapes {
     /// <summary>A closed cylinder along <paramref name="axis"/>.</summary>
     public static void Cylinder(ITriSink sink, Vector3 baseCentre, Vector3 axis, float r, float height) {
         if (!Finite(baseCentre) || !Positive(r) || !Positive(height)) { return; }
-        Vector3 n = SafeNormal(axis, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(axis, GameSpace.Up);
         Basis(n, out Vector3 u, out Vector3 v);
         Vector3 top = baseCentre + n * height;
         int s = Segments(r);
@@ -307,7 +308,7 @@ internal static class Shapes {
         if (!Finite(a) || !Finite(b) || !Positive(r)) { return; }
         Vector3 axis = b - a;
         float len = axis.Length();
-        Vector3 n = SafeNormal(axis, Api.Draw3D.Up);
+        Vector3 n = SafeNormal(axis, GameSpace.Up);
         Basis(n, out Vector3 u, out Vector3 v);
         int s = Segments(r), rings = Math.Max(3, s / 4);
         // side

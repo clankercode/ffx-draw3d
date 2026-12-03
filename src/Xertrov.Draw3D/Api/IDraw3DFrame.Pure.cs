@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Xertrov.Draw3D.Api;
 
 /// <summary>Records the draws of one game update (immediate mode) or of a retained object. Positions are game space
-///     (y down; <see cref="Draw3D.Up"/>). Every call has an overload without a style, which uses <see cref="Style"/>
+///     (y down; <see cref="GameSpace.Up"/>). Every call has an overload without a style, which uses <see cref="Style"/>
 ///     (the top of the style stack, <see cref="DrawStyle.Default"/> at the start). Calls with a non-finite position
 ///     or size draw nothing. Only valid inside the callback it was given to.</summary>
 public interface IDraw3DFrame {
@@ -113,7 +113,7 @@ public interface IDraw3DFrame {
     /// <summary>An arc around <paramref name="normal"/> from <paramref name="startDirection"/>, sweeping
     ///     <paramref name="sweepRadians"/> (positive = counter-clockwise seen from the normal's tip).</summary>
     void WireArc(Vector3 centre, float radius, Vector3 normal, Vector3 startDirection, float sweepRadians, DrawStyle style);
-    /// <summary>A vertical cylinder standing on <paramref name="baseCentre"/> (rising along <see cref="Draw3D.Up"/>).</summary>
+    /// <summary>A vertical cylinder standing on <paramref name="baseCentre"/> (rising along <see cref="GameSpace.Up"/>).</summary>
     void WireCylinder(Vector3 baseCentre, float radius, float height);
     /// <inheritdoc cref="WireCylinder(Vector3, float, float)"/>
     void WireCylinder(Vector3 baseCentre, float radius, float height, DrawStyle style);
@@ -151,7 +151,7 @@ public interface IDraw3DFrame {
     /// <inheritdoc cref="Disc(Vector3, float, Vector3)"/>
     void Disc(Vector3 centre, float radius, Vector3 normal, DrawStyle style);
     /// <summary>A filled pie slice on the ground, from <paramref name="startDirection"/> sweeping
-    ///     <paramref name="sweepRadians"/> around <see cref="Draw3D.Up"/>: a sight or aggro sector. A ground shape.</summary>
+    ///     <paramref name="sweepRadians"/> around <see cref="GameSpace.Up"/>: a sight or aggro sector. A ground shape.</summary>
     void Sector(Vector3 centre, float radius, Vector3 startDirection, float sweepRadians, DrawStyle style);
     /// <summary>A filled quad with corners in order (texture coordinates (0,0), (1,0), (1,1), (0,1)).</summary>
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, DrawStyle style);

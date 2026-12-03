@@ -1,0 +1,9 @@
+{
+    "version": 1,
+    "default": "standard",
+    "tiers": {
+        "Xertrov.Draw3D.Sample.SampleModule.sample.marker": "standard",
+        "Xertrov.Draw3D.Sample.SampleModule.sample.enemies": "standard",
+        "Xertrov.Draw3D.Sample.SampleModule.sample.readout": "standard"
+    }
+}

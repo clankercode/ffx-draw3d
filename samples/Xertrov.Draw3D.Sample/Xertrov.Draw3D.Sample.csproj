@@ -1,0 +1,35 @@
+<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">
+    <!-- docs:csproj begin -->
+    <!--
+        xertrov.draw3d-sample: a consumer of draw3d's public API (docs/api.md). The reference to draw3d is
+        compile-only: Fahrenheit shares a mod's assembly with every mod that references it, so a second copy of
+        xertrov.draw3d.dll must never ship here (the types would differ). Without draw3d loaded, this mod falls back
+        to ImGui and logs one line.
+    -->
+    <PropertyGroup>
+        <D3IsMod>true</D3IsMod>
+        <AssemblyName>xertrov.draw3d-sample</AssemblyName>
+        <AssemblyTitle>draw3d sample</AssemblyTitle>
+        <Description>An example mod on draw3d's public API: a marker and label on the player, x-ray beacons on enemies, a retained ring and a camera readout.</Description>
+        <Version>0.1.0</Version>
+        <Authors>XertroV</Authors>
+        <FhManifestFlags>NONE</FhManifestFlags>
+        <RootNamespace>Xertrov.Draw3D.Sample</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- in this repository: the project. Elsewhere: a Reference to the release zip's xertrov.draw3d.dll with the
+             same two lines (docs/api.md, "Referencing draw3d") -->
+        <ProjectReference Include="../../src/Xertrov.Draw3D/Xertrov.Draw3D.csproj">
+            <Private>false</Private>
+            <ExcludeAssets>runtime;native</ExcludeAssets>
+        </ProjectReference>
+    </ItemGroup>
+    <!-- docs:csproj end -->
+
+    <ItemGroup>
+        <None Include="settings.tiers.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>
