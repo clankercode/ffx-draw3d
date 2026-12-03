@@ -6,7 +6,9 @@ Proton (DXVK, D3D11 feature level 0xB000) with Fahrenheit alpha12, fps-unlock at
 or `battle.start`. Screenshots are in the progress gallery (`~/served-html/ffx-draw3d/progress/`) unless a path is
 given. Game addresses and their confidence are in ff33 `research/ffx/2026-12-03-draw3d-injection.md`.
 `scripts/live/proof-run.sh esc|menu|resize|stress|cost` repeats the Esc, field menu, resize, stress timing and
-callback cost checks on a tmc instance (it restores the settings and load order it changes).
+callback cost checks on a tmc instance (it restores the settings and load order it changes). Every control call goes
+through `scripts/live/ctl.py`, which refuses instance 21's port (27331) and the live servers' ports before connecting
+(`scripts/live/test-ctl.py`, run in CI).
 
 Status: **done**, **partly** (some cases shown, or met by the typical frame but not the tail), **open** (not shown yet).
 
