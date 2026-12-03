@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10161d">
+  <title>draw3d — draw in FINAL FANTASY X's 3D world, from any mod</title>
+  <meta name="description" content="A Fahrenheit mod for FINAL FANTASY X HD Remaster that lets other mods draw markers, tags, paths, shapes, text and textured meshes in the game's 3D world, hidden by walls and under the game's UI.">
+  <link rel="canonical" href="https://draw3d.ffx.xk.io/">
+  <link rel="stylesheet" href="style.css">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="draw3d">
+  <meta property="og:title" content="draw3d — draw in Spira, from any mod">
+  <meta property="og:description" content="Markers, tags, paths, shapes, text and textured meshes in FINAL FANTASY X HD Remaster's 3D world, as if the game drew them.">
+  <meta property="og:url" content="https://draw3d.ffx.xk.io/">
+  <meta property="og:image" content="https://draw3d.ffx.xk.io/img/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="draw3d: draw in Spira. Markers, name tags, beams and a textured pyramid placed in the scene at Luca.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="draw3d — draw in Spira, from any mod">
+  <meta name="twitter:description" content="Markers, tags, paths, shapes, text and textured meshes in FINAL FANTASY X HD Remaster's 3D world, as if the game drew them.">
+  <meta name="twitter:image" content="https://draw3d.ffx.xk.io/img/og-image.png">
+  <meta name="twitter:image:alt" content="draw3d: draw in Spira. Markers, name tags, beams and a textured pyramid placed in the scene at Luca.">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast shell">
+    <span class="brand">draw3d <span class="brand-note">/ FFX HD</span></span>
+    <nav aria-label="On this page">
+      <a href="#scene">In the scene</a>
+      <a href="#features">Features</a>
+      <a href="#authors">For mod authors</a>
+      <a href="#install">Install</a>
+    </nav>
+  </header>
+
+  <main id="main" class="shell" tabindex="-1">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="kicker">A mod for mods · FINAL FANTASY X HD Remaster</p>
+        <h1 id="title">draw3d</h1>
+        <p class="lead">Let any mod draw in Spira: markers, name tags, paths, shapes, text and textured models that sit in the scene as if the game drew them.</p>
+        <a class="button" href="https://github.com/clankercode/ffx-draw3d/releases/latest">Download latest release <span aria-hidden="true">↗</span></a>
+        <p class="hero-platform">Steam · Fahrenheit alpha12 · shows nothing by itself</p>
+      </div>
+      <figure>
+        <img src="img/hero.jpg" width="1600" height="875" fetchpriority="high" alt="The Luca stadium walkway above the sea: name tags over the player, a pulsing marker with a spiral of motes, a textured pyramid, beams, an x-ray marker, a wire box and rings under the player, all placed in the scene.">
+        <figcaption class="shot-label"><span>Luca · the demo scene</span><span>live, 1920 × 1080</span></figcaption>
+      </figure>
+    </section>
+
+    <section id="scene" class="chapter" aria-labelledby="scene-title">
+      <header class="chapter-head">
+        <div>
+          <p class="kicker">01 / In the scene</p>
+          <h2 id="scene-title">Behind walls. Under the menus.</h2>
+        </div>
+        <p>Every drawing is tested against the game's own depth, so scenery in front hides it, or shows it dimmed when a mod asks for x-ray. Drawings sit under the battle menus and message windows and fade with the game's screen fades. A separate layer can draw over everything for debug readouts.</p>
+      </header>
+      <div class="pair">
+        <figure>
+          <img src="img/battle.jpg" width="1600" height="875" loading="lazy" decoding="async" alt="A battle on the Besaid shore: a ring and a marker on Tidus, red rings and tall beacons on the two enemies, and the game's help line, command and status windows drawn over them.">
+          <figcaption class="shot-label"><span>Besaid · a battle, the sample mod</span><span>under the game's HUD</span></figcaption>
+        </figure>
+        <figure>
+          <img src="img/prerendered.jpg" width="1600" height="875" loading="lazy" decoding="async" alt="A pre-rendered temple room at Bevelle: rings and a marker on the player, a name tag, a dashed path to the platform and a textured pyramid, all placed on the painted bridge.">
+          <figcaption class="shot-label"><span>Bevelle · a pre-rendered room, the sample mod</span><span>textured mesh, path, tag</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="chapter" aria-labelledby="features-title">
+      <header class="chapter-head">
+        <div>
+          <p class="kicker">02 / What it gives mods</p>
+          <h2 id="features-title">One place for everything 3D.</h2>
+        </div>
+        <p>draw3d is a library mod: it shows nothing until another mod asks it to draw. A multiplayer mod's player tags, a route planner's paths, a debug view of trigger boxes: they all use the same API and share one well-behaved draw path.</p>
+      </header>
+      <ul class="features">
+        <li><h3>Shapes and lines</h3><p>Lines, dashed paths, beams, rings, arcs, discs, boxes, spheres, cylinders, cones and capsules, solid or wireframe, with pixel or world widths.</p></li>
+        <li><h3>Markers and tags</h3><p>Ready-made markers, beacons, name tags and labels with plates, borders and a team stripe. Text uses a built-in font and stays sharp at any resolution.</p></li>
+        <li><h3>Textures and models</h3><p>Load PNG, TGA or DDS from your mod's folder, build meshes, draw them lit and textured, as billboards or as icons. Loading never stalls the game.</p></li>
+        <li><h3>Glued to characters</h3><p>Anchor drawings to the player, party members, enemies or any field actor. With a frame-rate unlocker they follow the smoothly drawn model, not the 30 Hz ticks.</p></li>
+        <li><h3>Debug tools</h3><p>Grids, axes, frustums, mesh wireframes, a debug readout with per-mod costs, GPU times per pass, a depth probe, and a state check that proves the game's graphics state is left as found.</p></li>
+        <li><h3>Everywhere 3D runs</h3><p>Fields, pre-rendered rooms, battles, summons and in-engine scenes, at any resolution, with MSAA, and with <a href="https://widerscreen.ffx.xk.io/">Widerscreen</a> on wide and tall screens.</p></li>
+      </ul>
+    </section>
+
+    <section id="authors" class="chapter" aria-labelledby="authors-title">
+      <header class="chapter-head">
+        <div>
+          <p class="kicker">03 / For mod authors</p>
+          <h2 id="authors-title">A marker in three lines.</h2>
+        </div>
+        <p>Reference draw3d's DLL at compile time, register a frame source, and draw. Your mod keeps working when draw3d is not installed. The API follows semantic versioning and a snapshot test keeps 1.x additive.</p>
+      </header>
+      <div class="code-pair">
+<pre class="code" aria-label="C# example"><code><span class="c">// in your FhModule, once draw3d is found</span>
+_ctx = d3.CreateContext("my.mod", modFolder);
+_ctx.AddFrameSource(f =&gt; f.Marker(
+    Anchor.Player(),
+    new MarkerStyle { Color = Color4.Cyan }));</code></pre>
+        <ul class="links">
+          <li><a href="https://github.com/clankercode/ffx-draw3d/blob/main/docs/api.md">API reference</a><span>every example comes from the sample mod</span></li>
+          <li><a href="https://github.com/clankercode/ffx-draw3d/tree/main/samples/Xertrov.Draw3D.Sample">The sample mod</a><span>markers, tags, enemy beacons, textures</span></li>
+          <li><a href="https://github.com/clankercode/ffx-draw3d/blob/main/docs/modding-notes.md">Modding notes</a><span>the render thread, depth, MSAA, the x86 JIT trap</span></li>
+          <li><a href="https://github.com/clankercode/ffx-draw3d/blob/main/docs/proof.md">Proof matrix</a><span>what has been checked live, and how</span></li>
+        </ul>
+      </div>
+      <div class="costs">
+        <table>
+          <caption>Measured with draw3d's own readout, live under Proton at 60 fps.</caption>
+          <thead><tr><th scope="col">Scene</th><th scope="col">Drawings / vertices</th><th scope="col">Game thread</th><th scope="col">Render thread</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">The sample mod in a field</th><td>13 / 436</td><td>0.04–0.06 ms</td><td>under 0.1 ms</td></tr>
+            <tr><th scope="row">The demo scene in a battle</th><td>137 / 7 932</td><td>0.77 ms</td><td>0.12 ms</td></tr>
+            <tr><th scope="row">Loaded, nothing to draw</th><td>0</td><td colspan="2">no work queued; the picture is pixel-identical to the game without draw3d</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="install" class="chapter install" aria-labelledby="install-title">
+      <div>
+        <p class="kicker">04 / Setup</p>
+        <h2 id="install-title">Install draw3d.</h2>
+        <p>For FINAL FANTASY X HD Remaster on Steam, build <span class="numeral">25501027</span>. FFX-2 is not supported. Tested on Linux with Steam Proton; native Windows is untested. Install it when another mod needs it, or turn on its demo scene to see what it can do.</p>
+        <p><a href="https://github.com/clankercode/ffx-draw3d#settings">README settings</a> &nbsp;·&nbsp; <a href="https://github.com/clankercode/ffx-draw3d#known-limits">Known limits</a></p>
+      </div>
+      <ol class="steps">
+        <li><h3>Install Fahrenheit alpha12</h3><p>Get <a href="https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12">Fahrenheit v1.0.0-alpha12</a> and follow the <a href="https://github.com/fahrenheit-crew/fahrenheit/blob/main/docs/guides/guide-install.md">Fahrenheit installation guide</a>.</p></li>
+        <li><h3>Add the mod</h3><p>From the <a href="https://github.com/clankercode/ffx-draw3d/releases/latest">latest release</a>, download <code>xertrov.draw3d-&lt;version&gt;.zip</code> and extract the <code>xertrov.draw3d</code> folder into Fahrenheit's <code>mods/</code> folder.</p></li>
+        <li><h3>Set the load order and launch</h3><p>Add <code>xertrov.draw3d</code> to <code>mods/loadorder</code>, above every mod that uses it. Start FFX through Fahrenheit.</p></li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="footer shell">
+    <p>Fan-made, not affiliated with Square Enix. draw3d's own code is released under <a href="https://github.com/clankercode/ffx-draw3d/blob/main/LICENSE">the Unlicense</a>; its built-in font is DejaVu Sans Bold.</p>
+    <nav aria-label="Project links">
+      <a href="https://github.com/clankercode/ffx-draw3d">GitHub repository</a>
+      <a href="https://github.com/clankercode/ffx-draw3d/issues">Report an issue</a>
+    </nav>
+  </footer>
+</body>
+</html>
