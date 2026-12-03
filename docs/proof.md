@@ -9,7 +9,7 @@ given. Game addresses and their confidence are in ff33 `research/ffx/2026-12-03-
 callback cost checks on an assigned scratch tmc instance. It fails closed: it refuses instance 21 and occupied slots
 or ports before any side effect, stops only the instance it launched (checked by its launch slug), reads only the new
 log of its own launch, fails on any rejected call, wrong mode or room, missing shot or missing stats field, and restores
-the settings and load order byte for byte after the game has stopped (`scripts/live/test-proof-run.sh`: 19 cases with
+the settings and load order byte for byte after the game has stopped (`scripts/live/test-proof-run.sh`: 20 cases with
 every external command faked, run in CI). It has not yet been run against a live game in this form. Every control call goes
 through `scripts/live/ctl.py`, which refuses instance 21's port (27331) and the live servers' ports before connecting
 (`scripts/live/test-ctl.py`, run in CI).

@@ -34,12 +34,20 @@ case $1 in
             dir=$D3_FH_HOME/logs/20260101_00000$(grep -c '^launch$' "$FAKE_ROOT/calls")
             mkdir "$dir"
             printf '%s\n' '2026-01-01 00:00:03Z | [Info] version 0.1.0+abcdef0' > "$dir/Xertrov.Draw3D.Draw3DModule.log"
-            if [[ $FAKE_CASE == legacy-stats ]]; then
-                # The format before 139105a (no p99, no over-budget count, one callback kind) must not count as evidence.
-                printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, empty 0, faults 0/0, late 90/89/1, after post 80/78/2, build us p50/mean/max 5/6/7 (100), delegation us p50/mean/max (the callback less the build) 1/2/3 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
-            elif [[ $FAKE_CASE != missing-stats ]]; then
-                printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, empty 0, faults 0/0, late 90/89/1, after post 80/78/2, build us p50/p99/mean/max 5/6/6/7 over 1000: 0 (100), delegation us (exclusive: the callback less the build) p50/p99/mean/max 1/2/2/3 over 50: 0 (100), delegation us (inclusive: the whole callback) p50/p99/mean/max 6/8/8/10 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
-            fi
+            case $FAKE_CASE in
+                missing-stats) ;;
+                old-stats)
+                    printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, faults 0/0, build us p50/mean/max 5/6/7 (100), delegation us p50/mean/max (the callback less the build) 1/2/3 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
+                    ;;
+                stress)
+                    printf '%s\n' \
+                        '2026-01-01 00:00:13Z | [Info] stats: frames 100, faults 0/0, vertices 120000, gpu us world 0.2 (read 100), stress Line phase: build us p50/p99/mean/max 900/1400/930/1500 over 1000: 10 (100)' \
+                        '2026-01-01 00:00:23Z | [Info] stats: frames 200, faults 0/0, vertices 120000, gpu us world 0.2 (read 200), stress Lines(span) phase: build us p50/p99/mean/max 700/800/730/950 over 1000: 0 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
+                    ;;
+                *)
+                    printf '%s\n' '2026-01-01 00:00:13Z | [Info] stats: frames 100, empty 0, faults 0/0, late 90/89/1, after post 80/78/2, build us p50/p99/mean/max 5/6/6/7 over 1000: 0 (100), delegation us (exclusive: the callback less the build) p50/p99/mean/max 1/2/2/3 over 50: 0 (100), delegation us (inclusive: the whole callback) p50/p99/mean/max 6/8/8/10 (100)' >> "$dir/Xertrov.Draw3D.Draw3DModule.log"
+                    ;;
+            esac
         fi
         ;;
     stop)
@@ -157,10 +165,11 @@ run_case rpc-fail menu 27 '' fail launch,stop 'RPC checkpoint.load failed'
 run_case wrong-room menu 27 '' fail launch,stop 'did not land in its expected room'
 run_case missing-log menu 27 '' fail launch,stop 'new Fahrenheit log directory'
 run_case missing-stats menu 27 '' fail launch,stop 'matching stats'
-run_case legacy-stats cost 27 '' fail launch,stop 'matching stats'
 run_case wrong-mode esc 27 '' fail launch,stop 'mode paused'
 run_case term menu 27 '' 143 launch,stop
 run_case menu menu 28 28 0 launch,stop 'after post 80/78/2'
 run_case esc esc 27 '' 0 launch,stop 'battle: after closing the mode is battle'
-run_case cost cost 27 '' 0 launch,stop,launch,stop 'delegation us'
+run_case stress stress 27 '' 0 launch,stop 'stress Lines(span) phase: build us p50/p99/mean/max'
+run_case cost cost 27 '' 0 launch,stop,launch,stop 'delegation us (inclusive: the whole callback)'
+run_case old-stats cost 27 '' fail launch,stop 'no matching stats'
 run_case second-launch-fail cost 27 '' fail launch,stop,launch 'launch failed'
