@@ -63,3 +63,6 @@ change.
 - Fixed: after a window resize, the Overlay layer could be placed for the old window size for a frame (off to the
   side, or off the screen); it now fits the picture into the back buffer it draws to. The readout's overlay counter
   says "superseded" for packets a newer frame replaced before a Present (not a loss).
+- Fixed: a retained scene's drawings and a frame source's with the same order swapped places from the second frame
+  on (each scene object counted its own drawings from zero); the frame now numbers them all in the order they are
+  added.

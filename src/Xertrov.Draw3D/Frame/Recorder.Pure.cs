@@ -52,7 +52,6 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private IDraw3DCamera _camera = NullCamera.Instance;
     private FrameInfo _info;
     private int _order;
-    private int _sequence;
     private readonly Stack<DrawStyle> _styles = new();
     private readonly Stack<Matrix4x4> _transforms = new();
     private Matrix4x4 _transform = Matrix4x4.Identity;
@@ -278,7 +277,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _p.Items[_p.ItemCount++] = new DrawItem {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
-            Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
+            Sequence = _p.NextSequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
             Accent = _accent, Shape = _shape,
         };
     }
@@ -592,9 +591,22 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void WireMesh(IDraw3DMesh mesh, Matrix4x4 transform, DrawStyle style) {
         if (mesh == null || _ids == null || !Finite(transform)) { Reject(); return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        PushTransform(transform);
-        bool ok = _ids.MeshEdges(mesh, this);
-        PopTransform();
+        // The call's placement translates relative to the anchor; only the outer stack's translation is ignored.
+        Vector3 centre = X(transform.Translation);
+        Matrix4x4 savedTransform = _transform;
+        bool savedIdentity = _identity, savedAnchored = _anchored;
+        Vector3 savedShift = _shift;
+        _transform = transform * _transform;
+        _transform.Translation = centre;
+        _identity = _transform.IsIdentity;
+        _anchored = false;
+        _shift = Vector3.Zero;
+        bool ok;
+        try { ok = _ids.MeshEdges(mesh, this); }
+        finally {
+            _transform = savedTransform; _identity = savedIdentity;
+            _anchored = savedAnchored; _shift = savedShift;
+        }
         if (!ok && mesh is not MeshHandle) { _p.Rejected++; }
         EndItem(transform.Translation);
     }
