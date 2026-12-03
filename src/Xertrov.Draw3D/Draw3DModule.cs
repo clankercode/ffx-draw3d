@@ -68,14 +68,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public int ApiMinor => ApiVersion.Minor;
     public Draw3DStatus Status => _status;
     public string? StatusReason => _status_reason;
-    /// <summary>The last rendered frame's camera; invalid once no 3D frame has run for
-    ///     <see cref="SnapshotCamera.STALE_SECONDS"/> (sphere grid, full-screen menus, movies, loads).</summary>
-    public IDraw3DCamera Camera {
-        get {
-            SnapshotCamera c = _camera;
-            return SnapshotCamera.Current(c.Stamp, System.Diagnostics.Stopwatch.GetTimestamp()) ? c : SnapshotCamera.None;
-        }
-    }
+    /// <summary>The last rendered frame's camera; <c>IsValid</c> false once no 3D frame has run for
+    ///     <see cref="SnapshotCamera.STALE_SECONDS"/> (sphere grid, full-screen menus, movies, loads), the other fields
+    ///     kept (<see cref="SnapshotCamera.ForReader"/>).</summary>
+    public IDraw3DCamera Camera => _camera.ForReader(System.Diagnostics.Stopwatch.GetTimestamp());
 
     public IDraw3DContext CreateContext(string owner, string modFolder) => _builder.CreateContext(owner, modFolder);
 

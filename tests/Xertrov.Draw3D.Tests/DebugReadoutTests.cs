@@ -1,4 +1,5 @@
 using System.Numerics;
+using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Maths;
 using Xertrov.Draw3D.Render;
 using Xunit;
@@ -26,9 +27,29 @@ public class DebugReadoutTests {
         r.Complete(first, Ticks(world: 250, late: 40), 1_000_000, disjoint: false);
         Assert.Equal(250, r.Microseconds(GpuPass.World), 6);
         Assert.Equal(40, r.Microseconds(GpuPass.Late), 6);
-        Assert.True(double.IsNaN(r.Microseconds(GpuPass.AfterPost)));   // not used in that frame: keeps the old value
+        Assert.True(double.IsNaN(r.Microseconds(GpuPass.AfterPost)));   // not used in that frame
         Assert.Equal(0, r.Pending(pending));
         Assert.Equal(1, r.Read);
+    }
+
+    [Fact]
+    public void timing_shows_no_result_for_a_pass_that_stopped_running_or_whose_stamps_were_reversed() {
+        var r = new GpuTimingRing();
+        r.BeginFrame();
+        r.Used(GpuPass.World);
+        r.Used(GpuPass.AfterPost);
+        r.EndFrame();
+        r.BeginFrame();
+        r.Complete(0, Ticks(world: 10, after: 11), 1_000_000, disjoint: false);
+        Assert.Equal(11, r.Microseconds(GpuPass.AfterPost), 6);
+        r.Used(GpuPass.World);                                            // AfterPost gave up (MSAA): World only
+        r.EndFrame();
+        r.BeginFrame();
+        r.Complete(1, Ticks(world: GpuTimingRing.REVERSED), 1_000_000, disjoint: false);
+        Assert.True(double.IsNaN(r.Microseconds(GpuPass.AfterPost)));    // not its last time any more
+        Assert.True(double.IsNaN(r.Microseconds(GpuPass.World)));        // reversed: no result, not 0 µs
+        Assert.Equal(1, r.Reversed);
+        Assert.Equal(2, r.Read);
     }
 
     [Fact]
@@ -110,6 +131,28 @@ public class DebugReadoutTests {
         Assert.False(SnapshotCamera.Current(0, t0));            // never rendered
         Assert.True(double.IsPositiveInfinity(SnapshotCamera.Age(0, t0)));
         Assert.False(SnapshotCamera.None.IsValid);
+    }
+
+    [Fact]
+    public void a_stale_camera_keeps_its_output_rect_target_kind_and_cuts_and_stops_projecting() {
+        long f = System.Diagnostics.Stopwatch.Frequency, t0 = 1_000 * f;
+        Matrix4x4 vp = Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 1f, 1000f);
+        CameraSnapshot s = CameraSnapshot.From(vp, new Vector2(1920, 1080), SceneKind.Battle, 7, 1, 1000, 1, 16f / 9f)
+                           with { CutIndex = 6 };
+        Assert.True(s.IsValid);
+        var rect = new ScreenRect { X = 10, Width = 1900, Height = 1080 };
+        var cam = new SnapshotCamera(s, rect, t0);
+        Assert.Same(cam, cam.ForReader(t0 + f / 10));            // current: the camera itself
+        SnapshotCamera stale = cam.ForReader(t0 + f);            // a menu: no 3D frame for 1 s
+        Assert.False(stale.IsValid);
+        Assert.Equal(rect, stale.OutputRect);
+        Assert.Equal(new Vector2(1920, 1080), stale.TargetSize);
+        Assert.Equal(SceneKind.Battle, stale.Kind);
+        Assert.Equal(6, stale.CutIndex);
+        Assert.False(stale.WorldToScreen(Vector3.Zero, out _, out _));
+        Assert.False(stale.ScreenToWorldRay(new Vector2(960, 540), out _));
+        Assert.Same(stale, cam.ForReader(t0 + 2 * f));           // built once, no allocation per read
+        Assert.Same(SnapshotCamera.None, SnapshotCamera.None.ForReader(t0));
     }
 
     [Fact]

@@ -101,7 +101,7 @@ internal sealed unsafe partial class Backend {
                 int i = s * GpuTimingRing.PASSES + p;
                 hr = _ctx.GetData(_qBegin[i], &t0, 8, D3D.ASYNC_GETDATA_DONOTFLUSH);
                 if (hr == D3D.S_OK) { hr = _ctx.GetData(_qEnd[i], &t1, 8, D3D.ASYNC_GETDATA_DONOTFLUSH); }
-                if (hr == D3D.S_OK) { ticks[p] = t1 >= t0 ? t1 - t0 : 0; }
+                if (hr == D3D.S_OK) { ticks[p] = t1 >= t0 ? t1 - t0 : GpuTimingRing.REVERSED; }
             }
             if (hr < 0) { TimingReadFailed(s, hr); continue; }
             if (hr != D3D.S_OK) { return; }

@@ -6,7 +6,9 @@ namespace Xertrov.Draw3D.Api;
 public interface IDraw3DCamera {
     /// <summary>False when there is no camera to draw against (title, loading, an FMV), and once the game has rendered
     ///     no 3D frame for half a second (a full-screen menu such as the sphere grid): draw3d draws nothing then, so
-    ///     screen-space helpers built on this camera should hide too.</summary>
+    ///     screen-space helpers built on this camera should hide too. A camera that went stale keeps its last
+    ///     <see cref="OutputRect"/>, <see cref="TargetSize"/>, <see cref="Kind"/> and <see cref="CutIndex"/>; only
+    ///     <see cref="WorldToScreen"/> and <see cref="ScreenToWorldRay"/> stop answering.</summary>
     bool IsValid { get; }
     /// <summary>What kind of scene is showing.</summary>
     SceneKind Kind { get; }

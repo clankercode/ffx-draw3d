@@ -98,3 +98,10 @@ change.
 - `dev.state_check` (dev setting): after each pass draw3d reads the graphics state and bound targets again and
   compares them with what was there before, logging the first difference per pass. Live: 6 976 checks, 0
   differences. GPU time of the stress scene (10 000 lines + 1 000 shapes): about 0.24 ms per frame.
+- Fixed: with the debug readout on, no key or pad button reached the game while the pointer was over the readout's
+  window (Fahrenheit skips the game's input update while ImGui wants the mouse): the PC Esc pause menu never opened.
+  The readout window now ignores input; a test checks every ImGui window draw3d and its sample open.
+- A stale `IDraw3D.Camera` keeps its `OutputRect`, `TargetSize`, `Kind` and `CutIndex`; only `IsValid` turns false
+  (it had dropped them to zero, which collapsed `MeasureText` sizing in menus and reset `CutIndex`).
+- The readout's GPU line shows `-` for a pass that did not run in the last frame read (it kept the old time), prints
+  one decimal place, and counts reversed timestamp pairs instead of showing them as 0 µs.

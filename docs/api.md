@@ -285,7 +285,9 @@ ring.Tint = Color4.White;
 ## 9. The camera and the screen
 
 `IDraw3D.Camera` is the camera of the last rendered frame (any thread; `IsValid` turns false when the game has drawn
-no 3D frame for half a second, e.g. in the sphere grid, so text placed from it hides with draw3d's drawings): `IsValid`, `Kind` (`Field3D`, `Field2D` for
+no 3D frame for half a second, e.g. in the sphere grid, so text placed from it hides with draw3d's drawings, while
+`OutputRect`, `TargetSize`, `Kind` and `CutIndex` keep their last values, so `MeasureText` sizing still works in a
+menu): `IsValid`, `Kind` (`Field3D`, `Field2D` for
 pre-rendered rooms, `Battle` from a battle's first frame to its fade-out, summon, overdrive and closing cameras
 included), `Eye`, `Forward`, the view-projection, `TargetSize` (the 3D target in pixels) and `OutputRect` (where that
 target sits in the window, letterboxing and Widerscreen included). `CutIndex` grows by one on every camera cut (a jump,

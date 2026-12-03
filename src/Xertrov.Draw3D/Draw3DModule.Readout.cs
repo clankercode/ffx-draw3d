@@ -59,7 +59,9 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted($"depth mouse:  {Sample(_backend.Probe[2], "not over the picture")}");
     }
 
-    private static string Us(double us) => double.IsNaN(us) ? "-" : us.ToString("0");
+    // "-": the pass did not run in the last frame read (or its timestamps were reversed); one decimal, so a pass
+    // under 0.5 µs is not shown as 0
+    private static string Us(double us) => double.IsNaN(us) ? "-" : us.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Sample(DepthSample s, string none) {
         if (!s.Valid) { return none; }
@@ -73,6 +75,6 @@ public sealed unsafe partial class Draw3DModule {
         GpuTimingRing t = _backend.Timing;
         if (t.Read == 0) { return _backend.TimingOff is string off ? $", gpu off ({off})" : $", gpu no results yet (dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed})"; }
         return $", gpu us world {Us(t.Microseconds(GpuPass.World))} late {Us(t.Microseconds(GpuPass.Late))} after post "
-               + $"{Us(t.Microseconds(GpuPass.AfterPost))} overlay {Us(t.Microseconds(GpuPass.Overlay))} (read {t.Read}, dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed})";
+               + $"{Us(t.Microseconds(GpuPass.AfterPost))} overlay {Us(t.Microseconds(GpuPass.Overlay))} (read {t.Read}, dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed}, reversed {t.Reversed})";
     }
 }

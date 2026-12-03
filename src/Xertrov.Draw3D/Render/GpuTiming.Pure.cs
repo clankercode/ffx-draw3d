@@ -31,8 +31,16 @@ internal sealed class GpuTimingRing {
     public long Read { get; private set; }
     /// <summary>Slots whose GetData failed (an error, not "not ready yet"); dropped.</summary>
     public long Failed { get; private set; }
+    /// <summary>Pass results whose end timestamp came before the begin one (<see cref="REVERSED"/>): counted, shown as
+    ///     no result rather than as 0 µs.</summary>
+    public long Reversed { get; private set; }
 
-    /// <summary>The last GPU time of <paramref name="pass"/> in microseconds, NaN when none was measured yet.</summary>
+    /// <summary>The ticks value a reader passes to <see cref="Complete"/> for a pass whose end timestamp is before its
+    ///     begin.</summary>
+    public const ulong REVERSED = ulong.MaxValue;
+
+    /// <summary>The GPU time of <paramref name="pass"/> in the last slot read, in microseconds; NaN when that slot did
+    ///     not run the pass (it stopped, e.g. AfterPost after the MSAA give-up) or its timestamps were reversed.</summary>
     public double Microseconds(GpuPass pass) => _us[(int)pass];
 
     /// <summary>Starts a frame: moves to the next slot. Returns false when that slot is still waiting for results
@@ -76,14 +84,17 @@ internal sealed class GpuTimingRing {
         Failed++;
     }
 
-    /// <summary>Stores a slot's results: <paramref name="ticks"/> per pass (end - begin, only for passes used),
-    ///     <paramref name="frequency"/> ticks per second; a disjoint slot is counted and its numbers dropped.</summary>
+    /// <summary>Stores a slot's results: <paramref name="ticks"/> per pass (end - begin, only for passes used;
+    ///     <see cref="REVERSED"/> for a reversed pair), <paramref name="frequency"/> ticks per second; a disjoint slot
+    ///     is counted and its numbers dropped. A pass the slot did not run reads NaN afterwards, not its old time.</summary>
     public void Complete(int slot, ReadOnlySpan<ulong> ticks, ulong frequency, bool disjoint) {
         _open[slot] = false;
         if (disjoint || frequency == 0) { Disjoint++; return; }
         Read++;
         for (int p = 0; p < PASSES; p++) {
-            if (_used[slot, p]) { _us[p] = ticks[p] * 1e6 / frequency; }
+            if (!_used[slot, p]) { _us[p] = double.NaN; continue; }
+            if (ticks[p] == REVERSED) { Reversed++; _us[p] = double.NaN; continue; }
+            _us[p] = ticks[p] * 1e6 / frequency;
         }
     }
 }

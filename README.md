@@ -28,7 +28,7 @@ by the scenery in front of them.*
 - **Everywhere the game draws 3D.** Fields, pre-rendered rooms, battles (summons and Overdrives included) and
   in-engine story scenes, at any resolution, and together with [Widerscreen](https://github.com/clankercode/ffx-widerscreen)
   on wide and tall screens.
-- **Light on the game.** draw3d draws through the game's own render delegation and two chaining hooks that run once
+- **Light on the game.** draw3d draws through the game's own render delegation and two chaining hooks that act once
   per frame (after the game's water, after its post-processing), and leaves the graphics state exactly as it found
   it (checked live, 6 976 passes). Measured with its debug readout (Proton, 60 fps):
 
@@ -37,7 +37,9 @@ by the scenery in front of them.*
   | The sample mod (marker, tag, beacons) in a field | 13 / 436 | 0.04–0.06 ms | under 0.1 ms | |
   | The demo scene in a field | 47 / 4 924 | 0.40–0.48 ms | 0.09–0.12 ms | |
   | The demo scene in a battle | 137 / 7 932 | 0.77 ms | 0.12 ms | 0.04 ms |
-  | Stress test: 10 000 lines and 1 000 shapes | 681 / 116 556 | 1.6–2.3 ms | 0.35–0.58 ms | 0.24 ms |
+  | Stress test: 10 000 lines and 1 000 shapes | 681 / 116 556 | 1.6–2.3 ms | 0.35–0.58 ms | 0.24 ms¹ |
+
+  ¹ Measured with the stress test, the demo and the sample together (807 drawings, 124 024 vertices).
 
   The game kept its 60 fps in every case. The stress row shows the earlier live build; after the recorder
   optimisation, the same animated workload builds in **0.70 ms** with separate `Line` calls or **0.45 ms** with

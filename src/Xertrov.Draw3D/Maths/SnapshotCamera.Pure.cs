@@ -23,6 +23,18 @@ internal sealed class SnapshotCamera(CameraSnapshot s, ScreenRect output, long s
     /// <summary>Whether a camera stamped <paramref name="stamp"/> is still current at <paramref name="now"/>.</summary>
     public static bool Current(long stamp, long now) => Age(stamp, now) < STALE_SECONDS;
 
+    private SnapshotCamera? _stale;
+
+    /// <summary>What <c>IDraw3D.Camera</c> hands a reader at <paramref name="now"/>: this camera while current, else
+    ///     the same one with only <see cref="IsValid"/> false, so <see cref="OutputRect"/>, <see cref="TargetSize"/>,
+    ///     <see cref="Kind"/> and <see cref="CutIndex"/> keep their last values (a menu panel sized from OutputRect
+    ///     must not collapse, and CutIndex must not drop to 0). Built once per camera: any thread, no allocation per
+    ///     read (two threads racing build two equal immutable copies, which is harmless).</summary>
+    public SnapshotCamera ForReader(long now) {
+        if (Current(stamp, now) || !s.IsValid) { return this; }
+        return _stale ??= new SnapshotCamera(s with { IsValid = false }, output, stamp);
+    }
+
     public CameraSnapshot Snapshot => s;
     public bool IsValid => s.IsValid;
     public SceneKind Kind => s.Kind;
