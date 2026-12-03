@@ -8,20 +8,41 @@
 # (ff33 research/ffx/2026-12-03-draw3d-injection.md section 7; fixed upstream after alpha12). This JIT-compiles every
 # method with the game's own x86 .NET runtime under Proton's wine and reads the JIT's summary.
 #
-# Inputs (environment, with defaults for this machine):
+# Inputs (environment; the defaults are the maintainer's machine):
 #   D3_DOTNET_X86  the x86 dotnet folder to copy (the game prefix's "Program Files (x86)/dotnet")
 #   D3_WINE        Proton's wine binary
-#   D3_FH_BIN      a Fahrenheit bin/ folder (fh.dll and its dependencies) for type loading
+#   D3_FH_BIN      a Fahrenheit bin/ folder (fh.dll and its dependencies) for type loading. When unset and the
+#                  default is missing, the package assemblies of the last restore are used (as CI does): build the
+#                  mod first.
 set -euo pipefail
 dll=$(realpath "${1:?usage: jitcheck.sh <mod.dll> [fahrenheit bin dir]}")
 root=$(cd "$(dirname "$0")/.." && pwd)
 fh_bin=${2:-${D3_FH_BIN:-/data/ff33-wt/fh-draw3d/bin}}
+fh_tmp= work=
+trap '[ -z "$work" ] || [ -n "${D3_KEEP:-}" ] || rm -rf "$work"; [ -z "$fh_tmp" ] || rm -rf "$fh_tmp"' EXIT
 dotnet_x86=${D3_DOTNET_X86:-/data/ff33-scratch/compatdata-fh/pfx/drive_c/Program Files (x86)/dotnet}
 proton_files=${D3_PROTON_FILES:-$HOME/.steam/debian-installation/steamapps/common/Proton - Experimental/files}
 wine=${D3_WINE:-$proton_files/bin/wine}
 dotnet=${DOTNET:-$HOME/tools/dotnet-sdk-10/dotnet}
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/draw3d-jitcheck
 pfx=$cache/pfx
+
+if [ ! -e "$fh_bin/fh.dll" ] && [ -z "${2:-}" ] && [ -z "${D3_FH_BIN:-}" ]; then
+    # Fahrenheit and its own dependencies straight from the NuGet cache, listed by the mod's restore
+    assets=$root/artifacts/obj/Xertrov.Draw3D/project.assets.json
+    [ -e "$assets" ] || { echo "jitcheck: no Fahrenheit bin and no $assets (build the mod first)" >&2; exit 2; }
+    fh_bin=$(mktemp -d "${TMPDIR:-/tmp}/draw3d-fhbin.XXXXXX")
+    fh_tmp=$fh_bin
+    python3 -I - "$assets" "$fh_bin" <<'PY'
+import json, os, shutil, sys
+d = json.load(open(sys.argv[1]))
+root = d["project"]["restore"]["packagesPath"]
+for name, lib in d["targets"]["net10.0"].items():
+    for f in lib.get("compile") or {}:
+        if f.endswith(".dll"):
+            shutil.copy(os.path.join(root, name.lower(), f), sys.argv[2])
+PY
+fi
 
 for p in "$dll" "$fh_bin/fh.dll" "$dotnet_x86/dotnet.exe" "$wine"; do
     [ -e "$p" ] || { echo "jitcheck: missing $p" >&2; exit 2; }
@@ -39,7 +60,6 @@ if [ ! -d "$pfx/drive_c/Program Files (x86)/dotnet" ]; then
 fi
 
 work=$(mktemp -d "$cache/run.XXXXXX")
-trap '[ -n "${D3_KEEP:-}" ] || rm -rf "$work"' EXIT
 summary=$work/summary.txt
 set +e
 DOTNET_TieredCompilation=0 DOTNET_JitDisasmSummary=1 DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \

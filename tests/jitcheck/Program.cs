@@ -37,6 +37,6 @@ foreach (Type t in types) {
         catch (Exception e) { failed++; Console.WriteLine($"FAIL {t.FullName}:{m.Name}: {e.GetType().Name}: {e.Message}"); }
     }
 }
-foreach (string ns in types.Select(t => t.Namespace).Where(n => !string.IsNullOrEmpty(n)).Distinct()) { Console.WriteLine($"NS {ns}"); }
+foreach (string ns in types.Select(t => t.Namespace).OfType<string>().Where(n => n.Length > 0).Distinct()) { Console.WriteLine($"NS {ns}"); }
 Console.WriteLine($"compiled {compiled}, failed {failed}");
 return failed == 0 ? 0 : 1;

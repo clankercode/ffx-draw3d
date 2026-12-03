@@ -51,11 +51,24 @@ jobs:
           ./dotnet-install.ps1 -Runtime dotnet -Channel 10.0 -Architecture x86 -InstallDir "$env:RUNNER_TEMP/dotnet-x86"
       - name: Build
         run: dotnet build src/Xertrov.Draw3D/Xertrov.Draw3D.csproj -c Release
+      # Fahrenheit and its own dependencies (Hexa.NET.ImGui, HexaGen.Runtime, ...): every package assembly the mod
+      # resolved, as the game's Fahrenheit bin folder holds them. Read from project.assets.json, so a new dependency
+      # of a future Fahrenheit needs no change here.
       - name: Fahrenheit assemblies for type loading
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force fhbin | Out-Null
-          Copy-Item "$env:USERPROFILE/.nuget/packages/fahrenheit/1.0.0-alpha12/lib/net10.0/*.dll" fhbin/
+          $assets = Get-Content artifacts/obj/Xertrov.Draw3D/project.assets.json -Raw | ConvertFrom-Json
+          $root = $assets.project.restore.packagesPath
+          foreach ($lib in $assets.targets.'net10.0'.PSObject.Properties) {
+            $compile = $lib.Value.compile
+            if (-not $compile) { continue }
+            foreach ($f in $compile.PSObject.Properties.Name) {
+              if ($f -notlike '*.dll') { continue }
+              Copy-Item (Join-Path $root (Join-Path $lib.Name.ToLowerInvariant() $f)) fhbin/
+            }
+          }
+          Get-ChildItem fhbin | Select-Object -ExpandProperty Name
       - name: JIT check
         shell: pwsh
         run: |
