@@ -30,6 +30,13 @@ internal static class DemoScene {
 
         // text and labels
         f.Label(up * 22, "draw3d", new LabelStyle { Text = new TextStyle { Color = Color4.White, SizePx = 20 } });
+        // a friend's tag: a gradient plate with a team stripe, a border and a second line
+        f.Label(new Vector3(40, 0, 0) + up * 40, "player 2", new LabelStyle {
+            Text = new TextStyle { Color = Color4.White, SizePx = 16 }, LiftPx = 34,
+            PlateTop = Color4.Rgba(0.10f, 0.22f, 0.36f, 0.85f), PlateBottom = Color4.Rgba(0.03f, 0.07f, 0.14f, 0.85f),
+            Border = Color4.Rgba(0.55f, 0.80f, 1f, 0.9f), Stripe = Color4.Orange, StripePx = 4,
+            SecondLine = "team blue  Lv 18",
+        });
         f.Text(new Vector3(0, -2, -35), "behind", new TextStyle { Color = Color4.Yellow });
 
         // a dashed path ahead and an arrow

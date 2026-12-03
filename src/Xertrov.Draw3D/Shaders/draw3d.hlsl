@@ -30,6 +30,8 @@ cbuffer Item : register(b2) {
     float4 Extra;              // x: lines: the dash gap (world units)
                                // y, z: world-size items: min and max on-screen size in pixels (0 = none)
                                // w: lines and points: softness 0..1 (how far in from the edge the fade starts)
+    float4 Accent;             // plates: the stripe colour (Outline is the border colour)
+    float4 Shape;              // plates: x corner radius, y border width, z stripe width (draw3d pixels)
 };
 
 Texture2D Tex : register(t0);
@@ -235,20 +237,33 @@ float4 ps_text(QuadOut i) : SV_Target0 {
     float w = max(fwidth(d), 1e-4);
     float fill = smoothstep(-w, w, d);
     float edge = smoothstep(-w, w, d + 0.4);                        // outline ~2.4 atlas texels wide
-    float4 c = lerp(float4(Outline.rgb, Outline.a * edge), i.rgba, fill);
+    float4 ol = Outline * Tint;                                        // the outline dims with the text (x-ray)
+    float4 c = lerp(float4(ol.rgb, ol.a * edge), i.rgba, fill);
     if (c.a <= 0.002) { discard; }
     return c;
 }
 
-// a rounded rectangle filling the quad (label plates)
+// a rounded rectangle filling the quad (label plates): the fill (vertex colours: a vertical gradient), a stripe along
+// the left edge (Accent), a border inside the edge (Outline). Sizes come from Shape in draw3d pixels, scaled to the
+// target; the quad's own size from the uv derivatives (exact for a screen-aligned quad).
 float4 ps_plate(QuadOut i) : SV_Target0 {
-    float2 half_size = i.size * 0.5;
-    float radius = min(6.0, min(half_size.x, half_size.y));
-    float2 q = abs((i.uv - 0.5) * i.size) - (half_size - radius);
-    float dist = length(max(q, 0)) - radius;
-    float a = saturate(0.5 - dist);
-    if (a <= 0) { discard; }
-    return float4(i.rgba.rgb, i.rgba.a * a);
+    float2 size = 1.0 / max(float2(abs(ddx(i.uv.x)), abs(ddy(i.uv.y))), 1e-6);   // pixels per uv unit = the quad's size
+    float2 half_size = size * 0.5;
+    float2 p = (i.uv - 0.5) * size;                                     // pixels from the centre, y down
+    float radius = min(Shape.x * PixelScale, min(half_size.x, half_size.y));
+    float2 q = abs(p) - (half_size - radius);
+    float dist = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;    // signed distance to the rounded edge, < 0 inside
+    float cover = saturate(0.5 - dist);
+    if (cover <= 0) { discard; }
+    float4 c = i.rgba;
+    float stripe = Shape.z * PixelScale;
+    if (stripe > 0 && Accent.a > 0) { c = lerp(c, Accent * Tint, saturate(stripe - (p.x + half_size.x) + 0.5)); }
+    float border = Shape.y * PixelScale;
+    // dist runs from 0 at the edge to -half inside: the border is the band dist > -border, with a 1 px ramp
+    if (border > 0 && Outline.a > 0) { c = lerp(c, Outline * Tint, saturate(dist + border + 0.5)); }
+    c.a *= cover;
+    if (c.a <= 0.002) { discard; }
+    return c;
 }
 
 // ---- triangles and meshes ----

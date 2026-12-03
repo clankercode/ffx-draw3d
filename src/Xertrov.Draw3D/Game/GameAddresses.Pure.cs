@@ -18,8 +18,8 @@ internal static class GameAddresses {
     public const int SCENE_RENDERER = 0xD0, SCENE_CAMERA = 0xDC;
     /// <summary>0x00ccb9c0 byte <c>g_PhyreScene3D</c>: 1 = real-time 3D scene, 0 = pre-rendered 2D room (V).</summary>
     public const nint G_SCENE_3D = 0x8CB9C0;
-    /// <summary>0x0112a8e0 i8 <c>g_BtlStatus</c>: 0 field, 1/2 fight running, 3..0x16 loading, 0x17.. ending (V, ff33
-    ///     control BattlePhase.Pure.cs).</summary>
+    /// <summary>0x0112a8e0 i8 <c>g_BtlStatus</c>: 0 field, 1/2 fight running (summons and overdrives included),
+    ///     3..0x16 loading, 0x17..0x21 ending (V, MsBattleProcess_Status 0x007917d0; ff33 control BattlePhase.Pure.cs).</summary>
     public const nint G_BTL_STATUS = 0xD2A8E0;
     /// <summary>0x01300788 u32 <c>g_PlayerActor</c> (<c>Sg_GetPlayer</c> 0x0082d860 returns it) (V).</summary>
     public const nint G_PLAYER_ACTOR = 0xF00788;

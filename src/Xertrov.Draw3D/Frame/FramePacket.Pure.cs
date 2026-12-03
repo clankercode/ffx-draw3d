@@ -93,6 +93,10 @@ internal struct DrawItem {
     public Vector2 PixelClamp;
     /// <summary>Lines and points: how far in from the edge the fade starts, 0 (crisp) to 1 (from the centre).</summary>
     public float Softness;
+    /// <summary>Plates: the stripe colour (RGBA8; 0 = none). <see cref="Param"/> is the border colour.</summary>
+    public uint Accent;
+    /// <summary>Plates: corner radius, border width, stripe width (draw3d pixels), unused.</summary>
+    public Vector4 Shape;
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>

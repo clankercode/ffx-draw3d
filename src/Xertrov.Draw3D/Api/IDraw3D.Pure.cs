@@ -21,6 +21,15 @@ public interface IDraw3D {
     ///     same way draws resolve it. False when the anchor's target is absent. Game's main thread only (frame
     ///     sources, game updates, ImGui rendering).</summary>
     bool TryResolve(Anchor anchor, out Vector3 position);
+    /// <summary>The size of <paramref name="text"/> drawn at <paramref name="sizePx"/> (line height; 0 or less = 18),
+    ///     in draw3d pixels: pixels of a 1080-line target, so the same numbers at any resolution. Multiply by
+    ///     <c>Camera.OutputRect.Size.Y / 1080</c> for window pixels. Newlines start new lines. Any thread.</summary>
+    Vector2 MeasureText(string text, float sizePx);
+    /// <summary>The size of the plate <see cref="IDraw3DFrame.Label(Vector3, string, LabelStyle)"/> draws for
+    ///     <paramref name="text"/> and <paramref name="style"/> (padding, stripe and second line included), in draw3d
+    ///     pixels like <see cref="MeasureText"/>. The plate's centre sits <see cref="LabelStyle.LiftPx"/> above the
+    ///     anchor. Any thread.</summary>
+    Vector2 MeasureLabel(string text, LabelStyle style);
 
     /// <summary>Creates your mod's context (any thread; once per mod is enough). Frame sources, scenes, textures and
     ///     meshes are made through it; disposing it removes and frees all of them.</summary>

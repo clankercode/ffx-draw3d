@@ -106,9 +106,12 @@ M IDraw3D IDraw3DCamera Camera { get;  }
 M IDraw3D Draw3DStatus Status { get;  }
 M IDraw3D string? StatusReason { get;  }
 M IDraw3D IDraw3DContext CreateContext(string, string)
+M IDraw3D System.Numerics.Vector2 MeasureLabel(string, LabelStyle)
+M IDraw3D System.Numerics.Vector2 MeasureText(string, float)
 M IDraw3D bool TryResolve(Anchor, out System.Numerics.Vector3)
 T IDraw3DCamera interface
 M IDraw3DCamera float Aspect { get;  }
+M IDraw3DCamera long CutIndex { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Eye { get;  }
 M IDraw3DCamera float Far { get;  }
 M IDraw3DCamera System.Numerics.Vector3 Forward { get;  }
@@ -240,8 +243,18 @@ M IDraw3DTexture int Height { get;  }
 M IDraw3DTexture bool IsReady { get;  }
 M IDraw3DTexture int Width { get;  }
 T LabelStyle struct : System.IEquatable<LabelStyle>
+M LabelStyle Color4? Border { get; init; }
+M LabelStyle float BorderPx { get; init; }
+M LabelStyle float? CornerPx { get; init; }
 M LabelStyle float LiftPx { get; init; }
 M LabelStyle bool NoLeader { get; init; }
+M LabelStyle System.Numerics.Vector2? PaddingPx { get; init; }
+M LabelStyle Color4? PlateBottom { get; init; }
+M LabelStyle Color4? PlateTop { get; init; }
+M LabelStyle string? SecondLine { get; init; }
+M LabelStyle TextStyle SecondLineStyle { get; init; }
+M LabelStyle Color4? Stripe { get; init; }
+M LabelStyle float StripePx { get; init; }
 M LabelStyle TextStyle Text { get; init; }
 M LabelStyle bool Equals(LabelStyle)
 T Layer enum : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable

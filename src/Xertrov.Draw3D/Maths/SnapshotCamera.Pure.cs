@@ -19,6 +19,7 @@ internal sealed class SnapshotCamera(CameraSnapshot s, ScreenRect output) : IDra
     public float Aspect => s.Aspect;
     public Vector2 TargetSize => s.TargetSize;
     public long Frame => s.Frame;
+    public long CutIndex => s.CutIndex;
     public ScreenRect OutputRect => output;
 
     public bool WorldToScreen(Vector3 world, out Vector2 screenPx, out float depth) {

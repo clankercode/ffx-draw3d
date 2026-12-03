@@ -21,7 +21,9 @@ public enum SceneKind {
     Field3D = 1,
     /// <summary>A field map drawn over a pre-rendered background (the game's 2D rooms).</summary>
     Field2D = 2,
-    /// <summary>A battle.</summary>
+    /// <summary>A battle, from its first frame to its fade-out: the opening camera, the fight with its summon,
+    ///     overdrive and ending cameras, and the closing camera and fanfare. The swirl into a battle is still the
+    ///     field.</summary>
     Battle = 3,
 }
 

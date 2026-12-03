@@ -40,8 +40,6 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public const int MAX_ANCHORS = 256;
     /// <summary>Marker defaults (<see cref="MarkerStyle"/>), world units.</summary>
     public const float MARKER_RADIUS = 6f, MARKER_HEIGHT = 20f, DIAMOND_RADIUS = 3f, DIAMOND_HALF_HEIGHT = 4.5f;
-    /// <summary>Label defaults (<see cref="LabelStyle"/>), pixels.</summary>
-    public const float LABEL_LIFT_PX = 28f;
 
     private static readonly Vector3 UP = GameSpace.Up;
     private static readonly Color4 PLATE = Color4.Rgba(0.05f, 0.06f, 0.09f, 0.72f);
@@ -79,6 +77,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private float _xrayAlpha = XRAY_DIM;   // the x-ray hidden pass's opacity (DrawStyle.XRayAlpha)
     private Vector2 _pixelClamp;     // world-size items: on-screen min/max pixels (DrawStyle.MinPixels/MaxPixels)
     private float _softness;         // lines and points: DrawStyle.Softness, 0..1
+    private uint _accent;            // plates: the stripe colour
+    private Vector4 _shape;          // plates: corner, border, stripe (px)
     private int _triPhase;
     private bool _triSkip;
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
@@ -191,6 +191,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? GameSpace.GroundDepthBias : 0f);
         _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
         _param = 0;
+        _accent = 0;
+        _shape = Vector4.Zero;
         _flags = ItemFlags.None;
         _triPhase = 0;
         if (shader is ShaderKind.Color) {
@@ -236,7 +238,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private bool Continues(in DrawItem prev, in PipelineKey key, Color4 tint) =>
         !_noMerge && prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
         && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.PixelClamp == _pixelClamp
-        && prev.Softness == _softness
+        && prev.Softness == _softness && prev.Accent == _accent && prev.Shape == _shape
         && prev.First + prev.Count == _start;
 
     private static void Extend(ref DrawItem item, int count, Vector3 centre) {
@@ -251,6 +253,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
             Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
+            Accent = _accent, Shape = _shape,
         };
     }
 
@@ -822,33 +825,61 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Text(Vector3 position, string text, TextStyle style) => TextAt(position, null, text, style);
     public void Text(Anchor position, string text, TextStyle style) => TextAt(position.Offset, Anc(position), text, style);
 
-    private static float TextSize(in TextStyle t) => Positive(t.SizePx) ? MathF.Min(t.SizePx, 512f) : TextLayout.DEFAULT_SIZE_PX;
+    private static float TextSize(in TextStyle t) => LabelLayout.TextSize(t);
     private static Vector2 SafeOffset(Vector2 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) ? v : Vector2.Zero;
 
     private void TextAt(Vector3 c, Anchor? anchor, string? text, in TextStyle t) {
         if (string.IsNullOrEmpty(text)) { return; }
         if (!Ok(c)) { Reject(); return; }
-        BitmapFont f = BitmapFont.Default;
         float size = TextSize(t);
         Vector2 offset = SafeOffset(t.OffsetPx);
-        int chars = Math.Min(text.Length, TextLayout.MAX_CHARS);
-        if (_glyphs.Length < chars) { _glyphs = new PlacedGlyph[Math.Max(chars, _glyphs.Length * 2)]; }
-        int n = TextLayout.Layout(f, text, size, t.Align, _glyphs);
         var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
         if (t.Background is Color4 bg && bg.A > 0) {
-            Vector2 block = TextLayout.Measure(f, text, size);
-            var pad = new Vector2(size * 0.35f, size * 0.15f);
+            Vector2 block = TextLayout.Measure(BitmapFont.Default, text, size);
+            Vector2 pad = LabelLayout.BackgroundPadding(size);
             float x = t.Align switch { TextAlign.Left => block.X * 0.5f, TextAlign.Right => -block.X * 0.5f, _ => 0f };
-            BeginItem(style with { Color = bg }, StreamKind.Quads, ShaderKind.Plate, true, false, anchor);
-            Quad(c, block * 0.5f + pad, Vector2.Zero, Vector2.One, offset + new Vector2(x, 0), 0f);
-            EndItem(c);
+            PlateAt(c, anchor, style, offset + new Vector2(x, 0), block * 0.5f + pad, bg, bg, 0, 0,
+                    new Vector4(LabelLayout.CORNER_PX, 0, 0, 0));
         }
-        BeginItem(style with { Color = t.Color ?? Color4.White }, StreamKind.Quads, ShaderKind.Text, true, false, anchor);
-        _param = (t.Outline ?? OUTLINE).ToRgba8();
+        GlyphsAt(c, anchor, text, size, t.Align, offset, style with { Color = t.Color ?? Color4.White }, t.Outline ?? OUTLINE);
+    }
+
+    /// <summary>One line block of glyphs centred (vertically) on <paramref name="offset"/> from the anchor's projected
+    ///     point, aligned on it horizontally.</summary>
+    private void GlyphsAt(Vector3 c, Anchor? anchor, string text, float size, TextAlign align, Vector2 offset, in DrawStyle style, Color4 outline) {
+        int chars = Math.Min(text.Length, TextLayout.MAX_CHARS);
+        if (_glyphs.Length < chars) { _glyphs = new PlacedGlyph[Math.Max(chars, _glyphs.Length * 2)]; }
+        int n = TextLayout.Layout(BitmapFont.Default, text, size, align, _glyphs);
+        BeginItem(style, StreamKind.Quads, ShaderKind.Text, true, false, anchor);
+        _param = outline.ToRgba8();
         for (int i = 0; i < n; i++) {
             PlacedGlyph g = _glyphs[i];
             Vector2 half = (g.Max - g.Min) * 0.5f;
             Quad(c, half, g.UvMin, g.UvMax, offset + g.Min + half, 0f);
+        }
+        EndItem(c);
+    }
+
+    /// <summary>A plate: a rounded rectangle of <paramref name="half"/> pixels around <paramref name="centre"/>, its fill
+    ///     shading from <paramref name="top"/> to <paramref name="bottom"/>, with a border and a left stripe
+    ///     (<paramref name="shape"/>: corner, border and stripe widths).</summary>
+    private void PlateAt(Vector3 c, Anchor? anchor, in DrawStyle style, Vector2 centre, Vector2 half, Color4 top, Color4 bottom,
+                         uint border, uint stripe, Vector4 shape) {
+        BeginItem(style with { Color = Color4.White }, StreamKind.Quads, ShaderKind.Plate, true, false, anchor);
+        _param = border;
+        _accent = stripe;
+        _shape = shape;
+        if (!_skip && Room(4)) {
+            Vector3 x = X(c);
+            FramePacket.Grow(ref _p.Quads, _p.QuadCount + 4);
+            Span<QuadVert> q = _p.Quads.AsSpan(_p.QuadCount, 4);
+            _rgba = top.ToRgba8();                    // y points down: corners 0 and 1 are the top edge
+            q[0] = Qv(x, centre + new Vector2(-half.X, -half.Y), Vector2.Zero, 0f);
+            q[1] = Qv(x, centre + new Vector2(half.X, -half.Y), new Vector2(1, 0), 0f);
+            _rgba = bottom.ToRgba8();
+            q[2] = Qv(x, centre + new Vector2(-half.X, half.Y), new Vector2(0, 1), 0f);
+            q[3] = Qv(x, centre + new Vector2(half.X, half.Y), Vector2.One, 0f);
+            _p.QuadCount += 4;
         }
         EndItem(c);
     }
@@ -860,20 +891,28 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void LabelAt(Vector3 c, Anchor? anchor, string? text, in LabelStyle l) {
         if (string.IsNullOrEmpty(text)) { return; }
         if (!Ok(c)) { Reject(); return; }
-        float lift = Positive(l.LiftPx) ? l.LiftPx : LABEL_LIFT_PX;
-        float size = TextSize(l.Text);
-        Vector2 baseOffset = SafeOffset(l.Text.OffsetPx);
-        if (!l.NoLeader) {
-            float plateHalf = TextLayout.Measure(BitmapFont.Default, text, size).Y * 0.5f + size * 0.15f;
-            float length = lift - plateHalf;
-            if (length > 1f) {
-                Color4 lc = (l.Text.Color ?? Color4.White).WithAlpha(0.8f);
-                BeginItem(new DrawStyle { Color = lc, Depth = l.Text.Depth, XRayAlpha = l.Text.XRayAlpha }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
-                Quad(c, new Vector2(1f, length * 0.5f), Vector2.Zero, Vector2.One, baseOffset + new Vector2(0, -length * 0.5f), 0f);
-                EndItem(c);
-            }
+        TextStyle t = l.Text;
+        LabelGeometry g = LabelLayout.Compute(BitmapFont.Default, text, l);
+        Vector2 shift = SafeOffset(t.OffsetPx);
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
+        Color4 colour = t.Color ?? Color4.White;
+        if (!l.NoLeader && g.LeaderLength > 1f) {
+            BeginItem(style with { Color = colour.WithAlpha(0.8f) }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);
+            Quad(c, new Vector2(1f, g.LeaderLength * 0.5f), Vector2.Zero, Vector2.One, shift + new Vector2(0, -g.LeaderLength * 0.5f), 0f);
+            EndItem(c);
         }
-        TextAt(c, anchor, text, l.Text with { Background = l.Text.Background ?? PLATE, OffsetPx = baseOffset + new Vector2(0, -lift) });
+        Color4 top = l.PlateTop ?? t.Background ?? PLATE, bottom = l.PlateBottom ?? top;
+        uint border = g.Border > 0 ? l.Border!.Value.ToRgba8() : 0u, stripe = g.Stripe > 0 ? l.Stripe!.Value.ToRgba8() : 0u;
+        if (top.A > 0 || bottom.A > 0 || border != 0 || stripe != 0) {
+            PlateAt(c, anchor, style, shift + g.PlateCentre, g.PlateSize * 0.5f, top, bottom, border, stripe,
+                    new Vector4(g.Corner, g.Border, g.Stripe, 0));
+        }
+        GlyphsAt(c, anchor, text, g.Size1, t.Align, shift + g.Line1, style with { Color = colour }, t.Outline ?? OUTLINE);
+        if (g.Size2 > 0) {
+            TextStyle s2 = l.SecondLineStyle;
+            GlyphsAt(c, anchor, l.SecondLine!, g.Size2, t.Align, shift + g.Line2,
+                     style with { Color = s2.Color ?? colour.WithAlpha(colour.A * 0.75f) }, s2.Outline ?? t.Outline ?? OUTLINE);
+        }
     }
 
     // ---------------- volumes ----------------
@@ -919,6 +958,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         public float Aspect => 16f / 9f;
         public Vector2 TargetSize => Vector2.Zero;
         public long Frame => 0;
+        public long CutIndex => 0;
         public ScreenRect OutputRect => default;
         public bool WorldToScreen(Vector3 world, out Vector2 screenPx, out float depth) { screenPx = default; depth = 0; return false; }
         public bool ScreenToWorldRay(Vector2 screenPx, out Ray3 ray) { ray = default; return false; }

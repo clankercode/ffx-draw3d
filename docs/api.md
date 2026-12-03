@@ -170,6 +170,32 @@ A label is text on a plate with a leader line down to its anchor; `Text` is the 
 f.Label(Anchor.Player(GameSpace.Up * 30), "you", new LabelStyle { Text = new TextStyle { Color = Color4.White } });
 ```
 
+Labels take plate fields for name tags: `PlateTop`/`PlateBottom` (a vertical gradient), `Border`, `Stripe` (a team
+or status colour on the left edge), `CornerPx`, `BorderPx`, `StripePx`, `PaddingPx`, and a `SecondLine` with its own
+`SecondLineStyle`:
+
+```csharp
+// docs:tag
+// A name tag: a plate shading from top to bottom, a border, a team stripe on its left edge and a second line.
+// Sizes are draw3d pixels (a 1080-line target), so the tag looks the same at any resolution.
+f.Label(Anchor.Player(GameSpace.Up * 30), "player 2", new LabelStyle {
+    Text = new TextStyle { Color = Color4.White, SizePx = 16 }, LiftPx = 64,
+    PlateTop = Color4.Rgba(0.10f, 0.22f, 0.36f, 0.85f), PlateBottom = Color4.Rgba(0.03f, 0.07f, 0.14f, 0.85f),
+    Border = Color4.Rgba(0.55f, 0.80f, 1f, 0.9f), Stripe = Color4.Orange, StripePx = 4,
+    SecondLine = "Lv 18", NoLeader = true,
+});
+```
+
+`MeasureText` and `MeasureLabel` on `IDraw3D` say how big text and plates are, for laying out ImGui beside them:
+
+```csharp
+// docs:measure
+// MeasureLabel and MeasureText give draw3d pixels (a 1080-line target); scale them to the window with the
+// output rectangle's height.
+Vector2 tag = _d3.MeasureLabel("player 2", new LabelStyle { Text = new TextStyle { SizePx = 16 }, SecondLine = "Lv 18", Stripe = Color4.Orange, StripePx = 4 });
+float toWindow = _d3.Camera.OutputRect.Size.Y / 1080f;
+```
+
 Text and labels use draw3d's signed-distance-field font (DejaVu Sans Bold, Latin-1), sharp from about 11 px up, with
 an outline. They draw on `Layer.AfterPost` by default; everything else draws on `Layer.World`.
 
@@ -248,8 +274,11 @@ ring.Tint = Color4.White;
 ## 9. The camera and the screen
 
 `IDraw3D.Camera` is the camera of the last rendered frame (any thread): `IsValid`, `Kind` (`Field3D`, `Field2D` for
-pre-rendered rooms, `Battle`), `Eye`, `Forward`, the view-projection, `TargetSize` (the 3D target in pixels) and
-`OutputRect` (where that target sits in the window, letterboxing and Widerscreen included). `WorldToScreen` gives
+pre-rendered rooms, `Battle` from a battle's first frame to its fade-out, summon, overdrive and closing cameras
+included), `Eye`, `Forward`, the view-projection, `TargetSize` (the 3D target in pixels) and `OutputRect` (where that
+target sits in the window, letterboxing and Widerscreen included). `CutIndex` grows by one on every camera cut (a jump,
+a sharp turn, a zoom, a new scene kind, a camera coming back); when it changes, snap anything you smooth on screen
+instead of sliding it from the old view. `WorldToScreen` gives
 3D-target pixels and a depth; map them to window pixels (ImGui's) with `OutputRect`. `TryResolve` tells you where an
 anchor is now, on the main thread:
 

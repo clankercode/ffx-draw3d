@@ -116,4 +116,50 @@ public class CameraMathTests {
         Assert.True(CameraMath.TryEyeAndForward(vp, out Vector3 eye, out Vector3 fwd));
         Assert.Equal(1f / MathF.Tan(fovYDeg * MathF.PI / 360f), CameraMath.FocalY(vp, eye, fwd), 3);
     }
+
+    private static CameraSnapshot Snap(Vector3 eye, Vector3 target, SceneKind kind = SceneKind.Field3D, float fov = 50f, bool valid = true) {
+        CameraSnapshot s = CameraSnapshot.From(GameVp(eye, target, fov), new Vector2(1920, 1080), kind, 1, 1, 2000,
+                                               fov * MathF.PI / 180f, 16f / 9f);
+        return valid ? s : s with { IsValid = false };
+    }
+
+    [Fact]
+    public void camera_cuts_count_jumps_not_smooth_moves() {
+        var cuts = new CameraCuts();
+        Vector3 target = new(0, -10, 0);
+        Assert.Equal(0, cuts.Update(Snap(new Vector3(0, -40, -100), target), 104));           // the first camera is not a cut
+        // a smooth pan: a few units and a degree or two per frame
+        for (int i = 1; i <= 60; i++) {
+            float a = i * 0.02f;
+            Assert.Equal(0, cuts.Update(Snap(new Vector3(MathF.Sin(a) * 100, -40, -MathF.Cos(a) * 100), target), 104));
+        }
+        // a jump to the other side of the room
+        Assert.Equal(1, cuts.Update(Snap(new Vector3(300, -60, 200), new Vector3(0, -10, 50)), 340));
+        Assert.Equal(1, cuts.Update(Snap(new Vector3(301, -60, 200), new Vector3(0, -10, 50)), 340));   // and on from there
+        // a sharp turn in place (same eye, 90 degrees)
+        Assert.Equal(2, cuts.Update(Snap(new Vector3(301, -60, 200), new Vector3(400, -60, 200)), 99));
+        // a zoom cut (field of view 50 -> 25 in one frame)
+        Assert.Equal(3, cuts.Update(Snap(new Vector3(301, -60, 200), new Vector3(400, -60, 200), fov: 25f), 99));
+    }
+
+    [Fact]
+    public void camera_cuts_count_scene_changes_and_returning_cameras() {
+        var cuts = new CameraCuts();
+        Vector3 eye = new(0, -40, -100), target = new(0, -10, 0);
+        cuts.Update(Snap(eye, target), 0);
+        Assert.Equal(1, cuts.Update(Snap(eye, target, SceneKind.Battle), 0));               // same view, new scene kind
+        Assert.Equal(1, cuts.Update(Snap(eye, target, SceneKind.Battle, valid: false), 0));  // no camera: not counted yet
+        Assert.Equal(2, cuts.Update(Snap(eye, target, SceneKind.Battle), 0));                // the camera comes back
+        Assert.Equal(2, cuts.Update(Snap(eye, target, SceneKind.Battle), 0));
+        // unknown focus: a 100-unit default (a 20-unit move is not a cut, a 50-unit one is)
+        Assert.Equal(2, cuts.Update(Snap(eye + new Vector3(20, 0, 0), target + new Vector3(20, 0, 0), SceneKind.Battle), 0));
+        Assert.Equal(3, cuts.Update(Snap(eye + new Vector3(70, 0, 0), target + new Vector3(70, 0, 0), SceneKind.Battle), float.NaN));
+    }
+
+    [Fact]
+    public void camera_cut_thresholds_scale_with_the_view() {
+        // a move of 30 units is a cut close up (eye 40 units from what it looks at) but not when the camera is far
+        Assert.True(CameraCuts.IsCut(Snap(new Vector3(0, -20, -40), new Vector3(0, -10, 0)), Snap(new Vector3(30, -20, -40), new Vector3(30, -10, 0)), 41));
+        Assert.False(CameraCuts.IsCut(Snap(new Vector3(0, -200, -900), new Vector3(0, -10, 0)), Snap(new Vector3(30, -200, -900), new Vector3(30, -10, 0)), 920));
+    }
 }

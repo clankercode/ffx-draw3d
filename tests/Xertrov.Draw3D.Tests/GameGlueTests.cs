@@ -173,7 +173,12 @@ public unsafe class GameGlueTests {
         Assert.Equal(SceneKind.Field2D, Targets_Kind(0, 0));
         Assert.Equal(SceneKind.Battle, Targets_Kind(1, 2));
         Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x10));
-        Assert.Equal(SceneKind.Field3D, Targets_Kind(1, 0x17));
+        // the battle's closing camera, fanfare and fade (0x17..0x21) are still the battle (R9: Kind stays Battle
+        // until the status is 0; summons and overdrives run inside status 1, MsBattleProcess_Status 0x007917d0)
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x17));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x21));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(0, 0x22));             // whatever the 3D flag says
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, -1));               // any non-zero status
     }
 
     private static SceneKind Targets_Kind(byte s3d, sbyte btl) => SceneKinds.From(s3d, btl);

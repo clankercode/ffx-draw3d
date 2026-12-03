@@ -25,3 +25,10 @@ change.
 - `Beam(from, to, width, fromColor, toColor, style)`: a camera-facing strip with a colour gradient (glows with
   additive blend and `Softness`). `DrawStyle.Softness` now also fades lines and beams across their width.
 - Fixed: `Lines(span)` drew each line in its first vertex's colour; it now shades to the second's.
+- `LabelStyle` plate fields for name tags: `PlateTop`/`PlateBottom` (gradient), `Border`, `Stripe`, `CornerPx`,
+  `BorderPx`, `StripePx`, `PaddingPx`, `SecondLine` and `SecondLineStyle`; `IDraw3D.MeasureText` and
+  `IDraw3D.MeasureLabel` (draw3d pixels, any thread).
+- Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with
+  the x-ray hidden pass like the text.
+- `IDraw3DCamera.CutIndex`: counts camera cuts. `SceneKind.Battle` now covers the whole battle (load, fight with
+  summons and overdrives, closing camera, fanfare and fade); it was Field3D from the battle's end status on.

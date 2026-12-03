@@ -17,6 +17,7 @@ using Xertrov.Draw3D.Game;
 using Xertrov.Draw3D.Geometry;
 using Xertrov.Draw3D.Maths;
 using Xertrov.Draw3D.Render;
+using Xertrov.Draw3D.Text;
 
 namespace Xertrov.Draw3D;
 
@@ -40,6 +41,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private volatile string? _status_reason;
     private volatile SnapshotCamera _camera = SnapshotCamera.None;
     private long _frame;                 // rendered frames (delegation calls)
+    private readonly CameraCuts _cuts = new();   // R9: IDraw3DCamera.CutIndex (main thread)
     private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
     private double _last_frame_s;
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
@@ -71,6 +73,9 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         position = ok ? p + anchor.Offset : default;
         return ok;
     }
+
+    public Vector2 MeasureText(string text, float sizePx) => LabelLayout.MeasureText(BitmapFont.Default, text, sizePx);
+    public Vector2 MeasureLabel(string text, LabelStyle style) => LabelLayout.MeasureLabel(BitmapFont.Default, text, style);
 
     // ---- lifecycle ----
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
@@ -155,6 +160,10 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         Vector2 target = Targets.SceneTargetSize();
         SceneKind kind = Targets.Kind(_mem.Byte(b + GameAddresses.G_SCENE_3D), (sbyte)_mem.Byte(b + GameAddresses.G_BTL_STATUS));
         CameraSnapshot s = CameraSnapshot.From(vp, target, kind, f, near, far, fov, aspect);
+        // the focus for the cut thresholds: how far the player is (the field's subject); unknown in battle and menus
+        float focus = s.IsValid && kind != SceneKind.Battle && TryResolve(Anchor.Player(), out Vector3 player)
+            ? Vector3.Distance(s.Eye, player) : 0f;
+        s = s with { CutIndex = _cuts.Update(s, focus) };
         return new SnapshotCamera(s, Targets.OutputRect(*(float*)(b + GameAddresses.G_OUTPUT_ASPECT)));
     }
 

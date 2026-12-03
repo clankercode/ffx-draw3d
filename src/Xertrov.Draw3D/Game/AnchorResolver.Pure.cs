@@ -89,8 +89,11 @@ internal static class AnchorResolver {
     }
 }
 
-/// <summary>The scene kind from <c>g_PhyreScene3D</c> and <c>g_BtlStatus</c> (GameAddresses).</summary>
+/// <summary>The scene kind from <c>g_PhyreScene3D</c> and <c>g_BtlStatus</c> (GameAddresses). Battle for any non-zero
+///     status: the load (3..0x16 and MsBtlReadManage's 4..0x22), the fight (1, 2: summons and overdrives run inside it,
+///     MsBattleProcess_Status 0x007917d0 only leaves 1/2 for the end) and the end (0x17..0x21: closing camera,
+///     fanfare, fade) (V, decompile; research/ffx/2026-11-23-battle-phase.md section 5).</summary>
 internal static class SceneKinds {
     public static SceneKind From(byte scene3d, sbyte btlStatus) =>
-        btlStatus is >= 1 and <= 0x16 ? SceneKind.Battle : scene3d != 0 ? SceneKind.Field3D : SceneKind.Field2D;
+        btlStatus != 0 ? SceneKind.Battle : scene3d != 0 ? SceneKind.Field3D : SceneKind.Field2D;
 }

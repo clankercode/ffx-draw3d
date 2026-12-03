@@ -72,15 +72,43 @@ public readonly record struct TextStyle {
     public float? XRayAlpha { get; init; }
 }
 
-/// <summary>How <see cref="IDraw3DFrame.Label(Vector3, string, LabelStyle)"/> looks: text on a plate, lifted above
-///     the anchor with a leader line. Zero values are defaults.</summary>
+/// <summary>How <see cref="IDraw3DFrame.Label(Vector3, string, LabelStyle)"/> looks: one or two lines of text on a
+///     plate, lifted above the anchor with a leader line. The plate can shade from top to bottom and have a border
+///     and a coloured stripe on its left edge. Zero values are defaults. Sizes are draw3d pixels (see
+///     <see cref="IDraw3D.MeasureText"/>).</summary>
 public readonly record struct LabelStyle {
-    /// <summary>The text's look; its <see cref="TextStyle.Background"/> null = a translucent dark plate.</summary>
+    /// <summary>The first line's look (size, colour, outline, alignment, depth); its <see cref="TextStyle.Background"/>
+    ///     is the plate colour when <see cref="PlateTop"/> is null (both null = a translucent dark plate). Its
+    ///     <see cref="TextStyle.OffsetPx"/> moves the whole label.</summary>
     public TextStyle Text { get; init; }
-    /// <summary>How far above the anchor the plate sits, in pixels; 0 or less = 28.</summary>
+    /// <summary>How far above the anchor the plate's centre sits, in pixels; 0 or less = 28.</summary>
     public float LiftPx { get; init; }
     /// <summary>True: no leader line from the anchor to the plate.</summary>
     public bool NoLeader { get; init; }
+    /// <summary>The plate's colour at its top edge; null = <see cref="TextStyle.Background"/> of <see cref="Text"/>,
+    ///     else a translucent dark plate. <see cref="Color4.Transparent"/> with no border or stripe = no plate.</summary>
+    public Color4? PlateTop { get; init; }
+    /// <summary>The plate's colour at its bottom edge (a vertical gradient from <see cref="PlateTop"/>); null = the
+    ///     top colour.</summary>
+    public Color4? PlateBottom { get; init; }
+    /// <summary>A border just inside the plate's edge in this colour; null = none.</summary>
+    public Color4? Border { get; init; }
+    /// <summary>A vertical stripe along the plate's left edge in this colour (a team or status colour); null = none.</summary>
+    public Color4? Stripe { get; init; }
+    /// <summary>The plate's corner radius in pixels; null = 6, 0 = square corners.</summary>
+    public float? CornerPx { get; init; }
+    /// <summary>The border's width in pixels; 0 or less = 1.</summary>
+    public float BorderPx { get; init; }
+    /// <summary>The stripe's width in pixels (the text moves right to make room); 0 or less = 3.</summary>
+    public float StripePx { get; init; }
+    /// <summary>Space between the text and the plate's edge (x left and right, y top and bottom), in pixels; null =
+    ///     0.35 × and 0.15 × the first line's size; <see cref="Vector2.Zero"/> = none.</summary>
+    public Vector2? PaddingPx { get; init; }
+    /// <summary>A second line under the first, on the same plate (a level, a status); null or empty = none.</summary>
+    public string? SecondLine { get; init; }
+    /// <summary>The second line's size, colour and outline (its alignment and depth follow <see cref="Text"/>). Size
+    ///     0 = 0.8 × the first line's; colour null = the first line's colour at 75 % alpha.</summary>
+    public TextStyle SecondLineStyle { get; init; }
 }
 
 /// <summary>How <see cref="IDraw3DFrame.Marker(Vector3, MarkerStyle)"/> looks: a ring on the ground, a pillar and a

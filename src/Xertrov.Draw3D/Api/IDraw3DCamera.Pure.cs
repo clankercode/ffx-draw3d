@@ -26,6 +26,12 @@ public interface IDraw3DCamera {
     Vector2 TargetSize { get; }
     /// <summary>The rendered frame this camera belongs to.</summary>
     long Frame { get; }
+    /// <summary>Counts camera cuts since draw3d started: it grows by one when the view jumps between two rendered
+    ///     frames (the eye moves more than about a third of the distance to the player, the view turns more than about
+    ///     20°, the field of view changes by more than 12 %, the scene kind changes, or a camera comes back after
+    ///     frames without one). Smooth pans and follow cameras do not count. Compare it with the value you saw last to
+    ///     snap smoothed things (eased tags, trails) instead of sliding them across the screen.</summary>
+    long CutIndex { get; }
     /// <summary>Where the 3D target appears in the game window, in window pixels (the 16:9 picture, or the wider one
     ///     under Widerscreen). A target pixel <c>p</c> is at <c>OutputRect.Position + p * OutputRect.Size /
     ///     TargetSize</c> in the window (ImGui's coordinates).</summary>
