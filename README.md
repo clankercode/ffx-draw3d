@@ -106,8 +106,9 @@ your.mod.using.draw3d
 
 - **No drawing in full-screen menus, movies and loading screens.** There is no 3D scene there for a drawing to
   belong to.
-- **One far camera at Luca's stadium gate** hides drawings that stand out against the sea above the wall (seen once
-  in four loads of one save). It is being looked into.
+- **Against a far backdrop** (the sea behind Luca's bridge, room 77), something the game draws after the world covers
+  World-layer drawings that do not write depth. Drawings that write depth (`DepthMode.TestWrite`, the default for
+  solid shapes) and the `AfterPost` layer (text, labels, icons) are not affected. The cause is being looked into.
 
 ### Not tested yet
 

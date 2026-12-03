@@ -38,7 +38,7 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 | MSAA on/off | open | |
 | FMV, sphere grid, resize, Alt+Enter | open | |
 | AfterPost layer (crisp text after post-processing) | done | Chaining hook on `renderBright` 0x00695440 queues a second render callback per frame; instance 27, demo and sample on, Luca 123, room 77 and a Besaid battle: `after post 2513/2513/0` (queued/drawn/missed), 2 packets, 0 reclaimed, 0 strays, 0 faults; labels and tags drawn, AfterPost pass 23-25 us on the render thread. The first run found no scene view in any frame (the view chain was one pointer too deep, research section 8 corrected); 120 misses in a row now put AfterPost back on the World layer and log why. |
-| One far camera at Luca's gate hides drawings above the wall | open | Notes `draw3d-issues/sea-backdrop-occlusion.md`; needs the depth readback. |
+| Far backdrop (room 77 sea) covers World drawings that do not write depth | partly | Not a depth-test failure: Test and XRay columns are cut at the wall top, TestWrite and AfterPost columns draw full height (notes `draw3d-issues/sea-backdrop-occlusion.md`, s20). A game draw after the 0x4000 callback paints the far area; which one is open (teammate `draw3d-latedraw`). Workaround documented in the README. |
 
 ## Reviews
 
