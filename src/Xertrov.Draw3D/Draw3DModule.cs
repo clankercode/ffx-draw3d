@@ -172,8 +172,15 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private static void on_delegation(uint* data) {
         Draw3DModule? self = _self;
         if (self == null || data == null || *data != MAGIC) { return; }
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        self._frame_build_us = 0;
         try { self.frame(); }
         catch (Exception e) { self.delegation_fault(e); }
+        // design criterion 4: the callback's own cost (camera, anchors, queueing, packet bookkeeping), the consumers'
+        // frame build excluded; logged as "delegation us p50/mean/max" while a stats line is written
+        if (self._demo != null || self._hud_on) {
+            self._build_costs.Add(CostWindow.DELEGATION, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds - self._frame_build_us);
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -235,6 +242,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         long tb = System.Diagnostics.Stopwatch.GetTimestamp();
         _builder.Build(p, cam, info);
         _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
+        _frame_build_us = _build_us;
         // only while a stats line is written (log_stats' condition): the first line after F7 covers its window, not the session
         if (_demo != null || _hud_on) {
             _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us);

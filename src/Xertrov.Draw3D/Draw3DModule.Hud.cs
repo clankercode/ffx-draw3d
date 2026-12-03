@@ -13,6 +13,7 @@ namespace Xertrov.Draw3D;
 public sealed unsafe partial class Draw3DModule {
     private volatile bool _hud_on;
     private double _render_us, _overlay_us, _build_us;   // the last frame's costs (render thread / main thread)
+    private double _frame_build_us;   // main thread: this delegation's build (0 when it built nothing)
     private double _hud_last_s;
     private volatile HudSnapshot? _hud;
 

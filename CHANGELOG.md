@@ -105,3 +105,6 @@ change.
   (it had dropped them to zero, which collapsed `MeasureText` sizing in menus and reset `CutIndex`).
 - The readout's GPU line shows `-` for a pass that did not run in the last frame read (it kept the old time), prints
   one decimal place, and counts reversed timestamp pairs instead of showing them as 0 µs.
+- The stats line logs the median as well as the mean and max of each build cost, and the delegation callback's own
+  cost (the callback less the consumers' build). Live: 13-17 µs with the demo and sample, 6 µs with nothing to draw;
+  the 10 000-line stress scene builds in a 0.74-0.92 ms median with `Lines(span)`.
