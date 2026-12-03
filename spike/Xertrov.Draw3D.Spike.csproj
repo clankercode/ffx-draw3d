@@ -1,0 +1,21 @@
+<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">
+    <!--
+        THROWAWAY M1 spike (never shipped): proves the injection point live. A RenderDelegationHelper flag-0x4000
+        delegation queues a render-command 0x2c callback; the callback logs the bound targets and draws a coloured
+        triangle and a wire box at the player with the game's depth buffer. ff33 research note:
+        research/ffx/2026-12-03-draw3d-injection.md.
+    -->
+    <PropertyGroup>
+        <AssemblyName>xertrov.draw3d-spike</AssemblyName>
+        <AssemblyTitle>draw3d spike</AssemblyTitle>
+        <Description>Throwaway live spike for xertrov.draw3d.</Description>
+        <Version>0.0.1</Version>
+        <Authors>XertroV</Authors>
+        <FhManifestFlags>NONE</FhManifestFlags>
+        <RootNamespace>Xertrov.Draw3D.Spike</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Nullable>enable</Nullable>
+        <BaseOutputPath>$(MSBuildThisFileDirectory)../artifacts/spike/build/</BaseOutputPath>
+        <PublishDir>$(MSBuildThisFileDirectory)../artifacts/spike/deploy/xertrov.draw3d-spike/</PublishDir>
+    </PropertyGroup>
+</Project>
