@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Xertrov.Draw3D.Api;
 
 /// <summary>Records the draws of one game update (immediate mode) or of a retained object. Positions are game space
-///     (y down; <see cref="Draw3D.Up"/>). Every call has an overload without a style, which uses <see cref="Style"/>
+///     (y down; <see cref="GameSpace.Up"/>). Every call has an overload without a style, which uses <see cref="Style"/>
 ///     (the top of the style stack, <see cref="DrawStyle.Default"/> at the start). Calls with a non-finite position
 ///     or size draw nothing. Only valid inside the callback it was given to.</summary>
 public interface IDraw3DFrame {
@@ -79,7 +79,17 @@ public interface IDraw3DFrame {
     void Grid(Vector3 centre, Vector3 normal, float cellSize, int cells);
     /// <inheritdoc cref="Grid(Vector3, Vector3, float, int)"/>
     void Grid(Vector3 centre, Vector3 normal, float cellSize, int cells, DrawStyle style);
-    /// <summary>Many independent lines at once: each pair of vertices is a line. No allocation.</summary>
+    /// <summary>A beam of light from <paramref name="from"/> to <paramref name="to"/>, <paramref name="width"/> world
+    ///     units wide: a strip that turns about its axis to face the camera, shading from
+    ///     <paramref name="fromColor"/> to <paramref name="toColor"/> (the style's colour multiplies both). The style's
+    ///     thickness and size mode are ignored; its blend, depth, <see cref="DrawStyle.Softness"/> (fade across the
+    ///     width) and <see cref="DrawStyle.MinPixels"/>/<see cref="DrawStyle.MaxPixels"/> apply. Many beams with one style
+    ///     are one draw.</summary>
+    void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor);
+    /// <inheritdoc cref="Beam(Vector3, Vector3, float, Color4, Color4)"/>
+    void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor, DrawStyle style);
+    /// <summary>Many independent lines at once: each pair of vertices is a line, shading from the first vertex's colour
+    ///     to the second's. No allocation.</summary>
     void Lines(ReadOnlySpan<LineVertex> vertices);
     /// <inheritdoc cref="Lines(ReadOnlySpan{LineVertex})"/>
     void Lines(ReadOnlySpan<LineVertex> vertices, DrawStyle style);
@@ -113,7 +123,7 @@ public interface IDraw3DFrame {
     /// <summary>An arc around <paramref name="normal"/> from <paramref name="startDirection"/>, sweeping
     ///     <paramref name="sweepRadians"/> (positive = counter-clockwise seen from the normal's tip).</summary>
     void WireArc(Vector3 centre, float radius, Vector3 normal, Vector3 startDirection, float sweepRadians, DrawStyle style);
-    /// <summary>A vertical cylinder standing on <paramref name="baseCentre"/> (rising along <see cref="Draw3D.Up"/>).</summary>
+    /// <summary>A vertical cylinder standing on <paramref name="baseCentre"/> (rising along <see cref="GameSpace.Up"/>).</summary>
     void WireCylinder(Vector3 baseCentre, float radius, float height);
     /// <inheritdoc cref="WireCylinder(Vector3, float, float)"/>
     void WireCylinder(Vector3 baseCentre, float radius, float height, DrawStyle style);
@@ -151,7 +161,7 @@ public interface IDraw3DFrame {
     /// <inheritdoc cref="Disc(Vector3, float, Vector3)"/>
     void Disc(Vector3 centre, float radius, Vector3 normal, DrawStyle style);
     /// <summary>A filled pie slice on the ground, from <paramref name="startDirection"/> sweeping
-    ///     <paramref name="sweepRadians"/> around <see cref="Draw3D.Up"/>: a sight or aggro sector. A ground shape.</summary>
+    ///     <paramref name="sweepRadians"/> around <see cref="GameSpace.Up"/>: a sight or aggro sector. A ground shape.</summary>
     void Sector(Vector3 centre, float radius, Vector3 startDirection, float sweepRadians, DrawStyle style);
     /// <summary>A filled quad with corners in order (texture coordinates (0,0), (1,0), (1,1), (0,1)).</summary>
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, DrawStyle style);

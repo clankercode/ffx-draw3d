@@ -27,8 +27,9 @@ cbuffer Item : register(b2) {
     float4 Outline;            // text outline colour
     float  Pulse;              // 1 = pulse the alpha
     float3 Plane;              // world-width lines of a flat shape: the plane's unit normal (else 0)
-    float4 Extra;              // x: lines: the dash gap (world units); points: softness 0..1
+    float4 Extra;              // x: lines: the dash gap (world units)
                                // y, z: world-size items: min and max on-screen size in pixels (0 = none)
+                               // w: lines and points: softness 0..1 (how far in from the edge the fade starts)
 };
 
 Texture2D Tex : register(t0);
@@ -165,6 +166,10 @@ float4 ps_line(LineOut i) : SV_Target0 {
         if (i.dash.x - floor(i.dash.x / period) * period > i.dash.y) { discard; }
     }
     c.a *= saturate((i.edge.y - abs(i.edge.x)) / fw);   // 1 inside, a 1 px ramp at the fringe
+    if (Extra.w > 0 && i.edge.y > 0) {                   // softness: fades from (1 - softness) of the half width out
+        c.a *= 1.0 - smoothstep(1.0 - Extra.w, 1.0, abs(i.edge.x) / i.edge.y);
+    }
+    if (c.a <= 0) { discard; }
     return c;
 }
 
@@ -226,7 +231,7 @@ float4 ps_point(QuadOut i) : SV_Target0 {
     float2 d = i.uv * 2.0 - 1.0;
     float r = length(d);
     float aa = fwidth(r);
-    float inner = min(1.0 - aa, 1.0 - saturate(Extra.x));   // softness: the fade starts further in
+    float inner = min(1.0 - aa, 1.0 - saturate(Extra.w));   // softness: the fade starts further in
     float a = 1.0 - smoothstep(inner, 1.0, r);
     if (a <= 0) { discard; }
     return float4(i.rgba.rgb, i.rgba.a * a);

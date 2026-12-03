@@ -10,7 +10,7 @@ internal static class DemoScene {
     private static readonly string[] ENEMY_NAMES = ["enemy 0", "enemy 1", "enemy 2", "enemy 3", "enemy 4", "enemy 5", "enemy 6", "enemy 7"];
 
     public static void Draw(IDraw3DFrame f) {
-        Vector3 up = Api.Draw3D.Up;
+        Vector3 up = GameSpace.Up;
         f.PushAnchor(Anchor.Player());
 
         // ground: a ring under the player, a grid and a sector beside them (world-width bands, widened in the floor)
@@ -36,6 +36,12 @@ internal static class DemoScene {
         Span<Vector3> path = stackalloc Vector3[6];
         for (int i = 0; i < path.Length; i++) { path[i] = new Vector3(MathF.Sin(i * 0.9f) * 20, -1, 25 + i * 20); }
         f.Path(path, new DashStyle { On = 5, Off = 3, Offset = f.TimeMs * 0.01f }, DrawStyle.Of(Color4.White, 3));   // marching
+
+        // beams: one between the two markers, shading yellow to magenta, and a soft column rising from the player
+        f.Beam(new Vector3(40, -14, 0), new Vector3(-40, -14, 0), 2.5f, Color4.Yellow, Color4.Magenta,
+               new DrawStyle { Blend = BlendMode.Additive, Softness = 0.9f, MinPixels = 2 });
+        f.Beam(Vector3.Zero, up * 60, 6, Color4.Cyan.WithAlpha(0.7f), Color4.Cyan.WithAlpha(0),
+               new DrawStyle { Blend = BlendMode.Additive, Softness = 1f });
 
         // a spiral of 120 motes rising around the yellow marker: one draw, 2..12 px on screen
         Span<BillboardInstance> motes = stackalloc BillboardInstance[120];

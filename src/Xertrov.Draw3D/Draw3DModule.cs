@@ -14,6 +14,7 @@ using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
 using Xertrov.Draw3D.Game;
+using Xertrov.Draw3D.Geometry;
 using Xertrov.Draw3D.Maths;
 using Xertrov.Draw3D.Render;
 
@@ -64,6 +65,13 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public IDraw3DCamera Camera => _camera;
 
     public IDraw3DContext CreateContext(string owner, string modFolder) => _builder.CreateContext(owner, modFolder);
+
+    public bool TryResolve(Anchor anchor, out Vector3 position) {
+        if (anchor.Kind == AnchorKind.Position) { position = anchor.Offset; return Shapes.Finite(position); }
+        bool ok = AnchorResolver.Resolve(_mem, Tables(), anchor with { Offset = Vector3.Zero }, out Vector3 p);
+        position = ok ? p + anchor.Offset : default;
+        return ok;
+    }
 
     // ---- lifecycle ----
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
@@ -177,15 +185,19 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
 
     private void resolve_anchors(FramePacket p) {
         if (p.AnchorCount == 0) { return; }
+        AnchorResolver.Resolve(_mem, Tables(), p.Anchors.AsSpan(0, p.AnchorCount), p.AnchorPositions);
+    }
+
+    /// <summary>Where the game keeps actors now (main thread).</summary>
+    private ActorTables Tables() {
         nint b = Base.Address;
         sbyte btl = (sbyte)_mem.Byte(b + GameAddresses.G_BTL_STATUS);
-        var tables = new ActorTables(
+        return new ActorTables(
             PlayerActor: _mem.Pointer(b + GameAddresses.G_PLAYER_ACTOR),
             FieldActors: _mem.Pointer(b + GameAddresses.G_ACTORS),
             FieldActorCount: ActorCount(b),
             BattleChrs: _mem.Pointer(b + GameAddresses.G_BTL_CHR_TOP),
             InBattle: btl is 1 or 2);
-        AnchorResolver.Resolve(_mem, tables, p.Anchors.AsSpan(0, p.AnchorCount), p.AnchorPositions);
     }
 
     private static int ActorCount(nint b) {

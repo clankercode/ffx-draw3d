@@ -2,6 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/Xertrov.Draw3D/Xertrov.Draw3D.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Xertrov.Draw3D.Sample/Xertrov.Draw3D.Sample.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Xertrov.Draw3D.Tests/Xertrov.Draw3D.Tests.csproj" />
   </Folder>

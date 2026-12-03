@@ -7,7 +7,9 @@ using System.Runtime.CompilerServices;
 // the summary.
 if (args.Length < 2) { Console.Error.WriteLine("usage: jitcheck <mod.dll> <fahrenheit bin dir>"); return 2; }
 string modDir = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
-string[] probe = [modDir, args[1]];
+// the mod's folder, Fahrenheit's bin, then sibling mod folders (a consumer's dependencies, e.g. a mod that uses draw3d)
+string[] siblings = Directory.Exists(Path.GetDirectoryName(modDir)) ? Directory.GetDirectories(Path.GetDirectoryName(modDir)!) : [];
+string[] probe = [modDir, args[1], .. siblings];
 AppDomain.CurrentDomain.AssemblyResolve += (_, e) => {
     foreach (string dir in probe) {
         string path = Path.Combine(dir, new AssemblyName(e.Name).Name + ".dll");

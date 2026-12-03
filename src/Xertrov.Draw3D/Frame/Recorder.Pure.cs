@@ -44,7 +44,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     /// <summary>Label defaults (<see cref="LabelStyle"/>), pixels.</summary>
     public const float LABEL_LIFT_PX = 28f;
 
-    private static readonly Vector3 UP = Api.Draw3D.Up;
+    private static readonly Vector3 UP = GameSpace.Up;
     private static readonly Color4 PLATE = Color4.Rgba(0.05f, 0.06f, 0.09f, 0.72f);
     private static readonly Color4 OUTLINE = Color4.Rgba(0, 0, 0, 0.85f);
 
@@ -79,6 +79,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private Vector3 _shift;          // added to every position of the item (the anchor scope's offset)
     private float _xrayAlpha = XRAY_DIM;   // the x-ray hidden pass's opacity (DrawStyle.XRayAlpha)
     private Vector2 _pixelClamp;     // world-size items: on-screen min/max pixels (DrawStyle.MinPixels/MaxPixels)
+    private float _softness;         // lines and points: DrawStyle.Softness, 0..1
     private int _triPhase;
     private bool _triSkip;
     private bool _noMerge;           // screen-space text, plates, icons, leaders: one call = its own items (sorting)
@@ -178,6 +179,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _plane = Vector3.Zero;
         _xrayAlpha = s.XRayAlpha is float xa && float.IsFinite(xa) ? Math.Clamp(xa, 0f, 1f) : XRAY_DIM;
         _pixelClamp = PixelClamp(s);
+        _softness = stream == StreamKind.Lines || shader == ShaderKind.Point ? Softness(s) : 0f;
         // a merged item's sort centre moves, so a label's plate could sort over its text: screen-space items stay apart
         _noMerge = textLike;
         if (anchor is Anchor a) {
@@ -187,7 +189,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _rgba = (s.Color ?? Color4.White).ToRgba8();
         float t = Positive(s.Thickness) ? s.Thickness : (s.Size == SizeMode.World ? DEFAULT_WORLD : DEFAULT_PX);
         _width = s.Size == SizeMode.World ? -t : t;
-        _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? Api.Draw3D.GroundDepthBias : 0f);
+        _bias = s.DepthBias is float b && float.IsFinite(b) ? Math.Clamp(b, 0f, 0.5f) : (ground ? GameSpace.GroundDepthBias : 0f);
         _texture = shader == ShaderKind.Text || stream == StreamKind.Lines ? -1 : _ids?.TextureId(_p, s.Texture) ?? -1;
         if (s.Texture != null && shader != ShaderKind.Text && stream != StreamKind.Lines && _texture < 0) { _skip = true; }
         _param = 0;
@@ -236,6 +238,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private bool Continues(in DrawItem prev, in PipelineKey key, Color4 tint) =>
         !_noMerge && prev.Key == key && prev.Mesh < 0 && prev.Texture == _texture && prev.Anchor == (int)_anchor && prev.Order == _order
         && prev.Param == _param && prev.Flags == _flags && prev.Tint == tint && prev.Plane == _plane && prev.PixelClamp == _pixelClamp
+        && prev.Softness == _softness
         && prev.First + prev.Count == _start;
 
     private static void Extend(ref DrawItem item, int count, Vector3 centre) {
@@ -249,7 +252,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         _p.Items[_p.ItemCount++] = new DrawItem {
             Key = key, First = first, Count = count, Texture = _texture, Mesh = mesh, Anchor = (int)_anchor,
             Transform = transform, Tint = tint, Centre = centre, Param = _param, Flags = _flags, Order = _order,
-            Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp,
+            Sequence = _sequence++, Plane = _plane, PixelClamp = _pixelClamp, Softness = _softness,
         };
     }
 
@@ -272,20 +275,24 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     void ILineSink.Segment(Vector3 a, Vector3 b) => Seg(X(a), X(b), 0f, 0f, 0f);
 
     /// <summary>One segment, positions already transformed.</summary>
-    private void Seg(Vector3 a, Vector3 b, float dashA, float dashB, float dashLength) {
+    private void Seg(Vector3 a, Vector3 b, float dashA, float dashB, float dashLength) => Seg(a, b, dashA, dashB, dashLength, _rgba, _rgba);
+
+    /// <summary>One segment shading from <paramref name="rgbaA"/> at <paramref name="a"/> to
+    ///     <paramref name="rgbaB"/> at <paramref name="b"/>.</summary>
+    private void Seg(Vector3 a, Vector3 b, float dashA, float dashB, float dashLength, uint rgbaA, uint rgbaB) {
         if (_skip || !Ok(a) || !Ok(b) || a == b || !Room(4)) { return; }
         FramePacket.Grow(ref _p.Lines, _p.LineCount + 4);
         Span<LineVert> v = _p.Lines.AsSpan(_p.LineCount, 4);
         // the side flips with the end, so both ends agree on which side of the segment a corner is
-        v[0] = Lv(a, b, +1, dashA, dashLength);
-        v[1] = Lv(a, b, -1, dashA, dashLength);
-        v[2] = Lv(b, a, -1, dashB, dashLength);
-        v[3] = Lv(b, a, +1, dashB, dashLength);
+        v[0] = Lv(a, b, +1, dashA, dashLength, rgbaA);
+        v[1] = Lv(a, b, -1, dashA, dashLength, rgbaA);
+        v[2] = Lv(b, a, -1, dashB, dashLength, rgbaB);
+        v[3] = Lv(b, a, +1, dashB, dashLength, rgbaB);
         _p.LineCount += 4;
     }
 
-    private LineVert Lv(Vector3 p, Vector3 other, float side, float dash, float dashLength) => new() {
-        P = p, Other = other, Side = side, Width = _width, Rgba = _rgba, DepthBias = _bias, Anchor = _anchor,
+    private LineVert Lv(Vector3 p, Vector3 other, float side, float dash, float dashLength, uint rgba) => new() {
+        P = p, Other = other, Side = side, Width = _width, Rgba = rgba, DepthBias = _bias, Anchor = _anchor,
         Dash = new Vector2(dash, dashLength),
     };
 
@@ -358,9 +365,8 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     }
 
     public void Path(ReadOnlySpan<Vector3> points, float dash) => Path(points, dash, Style);
-    /// <summary>Points' softness for the pixel shader (Param bits).</summary>
-    private static uint Softness(in DrawStyle s) =>
-        BitConverter.SingleToUInt32Bits(float.IsFinite(s.Softness) ? Math.Clamp(s.Softness, 0f, 1f) : 0f);
+    /// <summary>The style's softness, clamped to 0..1 (not finite = 0).</summary>
+    private static float Softness(in DrawStyle s) => float.IsFinite(s.Softness) ? Math.Clamp(s.Softness, 0f, 1f) : 0f;
 
     public void Path(ReadOnlySpan<Vector3> points, float dash, DrawStyle style) =>
         PathCore(points, Positive(dash) ? dash : 0f, Positive(dash) ? dash : 0f, 0f, style);
@@ -419,20 +425,28 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     public void Lines(ReadOnlySpan<LineVertex> vertices, DrawStyle style) {
         if (vertices.Length < 2) { return; }
         BeginItem(style, StreamKind.Lines, ShaderKind.Color, false, false, null);
-        uint styleRgba = _rgba;
         for (int i = 0; i + 1 < vertices.Length; i += 2) {
-            _rgba = Pack.Mul(styleRgba, vertices[i].Color.ToRgba8());
-            Segment(vertices[i].Position, vertices[i + 1].Position);
+            LineVertex va = vertices[i], vb = vertices[i + 1];
+            if (!Ok(va.Position) || !Ok(vb.Position)) { _p.Rejected++; continue; }
+            Seg(X(va.Position), X(vb.Position), 0, 0, 0, Pack.Mul(_rgba, va.Color.ToRgba8()), Pack.Mul(_rgba, vb.Color.ToRgba8()));
         }
-        _rgba = styleRgba;
         EndItem(vertices[vertices.Length / 2].Position);
+    }
+
+    public void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor) =>
+        Beam(from, to, width, fromColor, toColor, Style);
+    public void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor, DrawStyle style) {
+        if (!Ok(from) || !Ok(to) || from == to || !Positive(width)) { Reject(); return; }
+        // a world-width line (camera-facing around its axis, thinner with distance) whose ends carry their colours
+        BeginItem(style with { Thickness = width, Size = SizeMode.World }, StreamKind.Lines, ShaderKind.Color, false, false, null);
+        Seg(X(from), X(to), 0, 0, 0, Pack.Mul(_rgba, fromColor.ToRgba8()), Pack.Mul(_rgba, toColor.ToRgba8()));
+        EndItem((from + to) * 0.5f);
     }
 
     public void Points(ReadOnlySpan<PointVertex> points) => Points(points, Style);
     public void Points(ReadOnlySpan<PointVertex> points, DrawStyle style) {
         if (points.Length == 0) { return; }
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, null);
-        _param = Softness(style);
         uint styleRgba = _rgba;
         float mode = _width < 0 ? 1f : 0f;
         foreach (PointVertex p in points) {
@@ -452,7 +466,6 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
     private void PointAt(Vector3 p, Anchor? anchor, in DrawStyle style) {
         if (!Ok(p)) { Reject(); return; }
         BeginItem(style, StreamKind.Quads, ShaderKind.Point, false, false, anchor);
-        _param = Softness(style);
         float size = MathF.Abs(_width);
         Quad(p, new Vector2(size * 0.5f), Vector2.Zero, Vector2.One, Vector2.Zero, _width < 0 ? 1f : 0f);
         EndItem(p);

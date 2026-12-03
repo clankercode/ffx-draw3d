@@ -17,6 +17,10 @@ public interface IDraw3D {
     string? StatusReason { get; }
     /// <summary>The camera of the last rendered frame (any thread).</summary>
     IDraw3DCamera Camera { get; }
+    /// <summary>Where <paramref name="anchor"/> is now, in game space (its offset included), read from the game the
+    ///     same way draws resolve it. False when the anchor's target is absent. Game's main thread only (frame
+    ///     sources, game updates, ImGui rendering).</summary>
+    bool TryResolve(Anchor anchor, out Vector3 position);
 
     /// <summary>Creates your mod's context (any thread; once per mod is enough). Frame sources, scenes, textures and
     ///     meshes are made through it; disposing it removes and frees all of them.</summary>

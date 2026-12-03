@@ -32,14 +32,14 @@ internal sealed record PreparedMesh(MeshVert[] Vertices, int[] Indices, Vector3[
         if (flat) {
             for (int i = 0; i < count; i += 3) {
                 int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                Vector3 normal = Shapes.SafeNormal(Vector3.Cross(positions[b] - positions[a], positions[c] - positions[a]), Api.Draw3D.Up);
+                Vector3 normal = Shapes.SafeNormal(Vector3.Cross(positions[b] - positions[a], positions[c] - positions[a]), GameSpace.Up);
                 vertices[i] = Vertex(data, positions, a, normal);
                 vertices[i + 1] = Vertex(data, positions, b, normal);
                 vertices[i + 2] = Vertex(data, positions, c, normal);
                 indices[i] = i; indices[i + 1] = i + 1; indices[i + 2] = i + 2;
             }
         } else {
-            for (int i = 0; i < n; i++) { vertices[i] = Vertex(data, positions, i, Shapes.SafeNormal(data.Normals.Span[i], Api.Draw3D.Up)); }
+            for (int i = 0; i < n; i++) { vertices[i] = Vertex(data, positions, i, Shapes.SafeNormal(data.Normals.Span[i], GameSpace.Up)); }
         }
         return new PreparedMesh(vertices, indices, positions, edges, data.Topology);
     }

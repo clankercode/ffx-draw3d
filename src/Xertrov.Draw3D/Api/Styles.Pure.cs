@@ -17,7 +17,7 @@ public readonly record struct DrawStyle {
     public DepthMode Depth { get; init; }
     /// <summary>Pulls the draw towards the camera by this fraction of its distance (0.002 = 0.2 %), so shapes lying
     ///     on the floor do not flicker against it. The on-screen position does not change. Null = automatic:
-    ///     <see cref="Draw3D.GroundDepthBias"/> for ground shapes (rings, discs, grids, sectors, marker rings, volume
+    ///     <see cref="GameSpace.GroundDepthBias"/> for ground shapes (rings, discs, grids, sectors, marker rings, volume
     ///     floors), none for the rest.</summary>
     public float? DepthBias { get; init; }
     /// <summary>How the draw blends with what is behind it.</summary>
@@ -34,8 +34,8 @@ public readonly record struct DrawStyle {
     /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the parts hidden behind the world, 0 to 1; null = 0.4.
     ///     The hidden parts are drawn solid (no dashes or stipple), only fainter.</summary>
     public float? XRayAlpha { get; init; }
-    /// <summary>Points: how far in from the edge the fade starts, 0 (a crisp disc) to 1 (soft all the way to the
-    ///     centre).</summary>
+    /// <summary>Points, lines and beams: how far in from the edge the fade starts, 0 (a crisp edge) to 1 (soft all the
+    ///     way to the centre: a glow).</summary>
     public float Softness { get; init; }
     /// <summary>With <see cref="SizeMode.World"/>: the smallest on-screen size in pixels (a far mote never vanishes);
     ///     0 or less = none. Applies to billboards, points and line widths.</summary>
@@ -149,8 +149,8 @@ public readonly record struct PointVertex {
     public float Size { get; init; }
 }
 
-/// <summary>Constants for game space.</summary>
-public static class Draw3D {
+/// <summary>Directions and constants of game space (the game's y axis points down).</summary>
+public static class GameSpace {
     /// <summary>Up in game space: the game's y axis points down.</summary>
     public static Vector3 Up => new(0f, -1f, 0f);
     /// <summary>Down in game space.</summary>

@@ -1,0 +1,10 @@
+{
+    "name": "draw3d sample",
+    "desc": "An example mod on draw3d's public API: a marker, a label and a retained ring on the player, x-ray beacons on enemies in battle, and a camera readout. Without draw3d loaded it shows only the readout.",
+    "sample.marker.name": "Player marker and label",
+    "sample.marker.desc": "A marker, a label and a ring that follow the player character. Applies at the next start.",
+    "sample.enemies.name": "Enemy beacons",
+    "sample.enemies.desc": "In battle, an x-ray beacon and ring on every enemy, seen dimmed through walls. Applies at the next start.",
+    "sample.readout.name": "Camera readout",
+    "sample.readout.desc": "One ImGui line: draw3d's status and where the player is on screen. Also shown when draw3d is absent. Applies at once."
+}

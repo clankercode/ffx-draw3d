@@ -193,7 +193,8 @@ internal sealed unsafe class Backend : IDisposable {
             Pulse = (item.Flags & ItemFlags.Pulse) != 0 ? 1f : 0f,
             Plane = item.Plane,
             Extra = new Vector4(k.Shader == ShaderKind.Text ? 0f : BitConverter.UInt32BitsToSingle(item.Param),
-                                mesh != null ? item.Anchor : item.PixelClamp.X, mesh != null ? -1f : item.PixelClamp.Y, alphaMode),
+                                mesh != null ? item.Anchor : item.PixelClamp.X, mesh != null ? -1f : item.PixelClamp.Y,
+                                item.Texture >= 0 ? alphaMode : item.Softness),
         };
         _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
         _ctx.PSSetShader(pp.Pixel(k.Stream, k.Shader), null, 0);
