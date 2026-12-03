@@ -70,6 +70,10 @@ public readonly record struct TextStyle {
     public DepthMode Depth { get; init; }
     /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the text where the world hides it; null = 0.4.</summary>
     public float? XRayAlpha { get; init; }
+    /// <summary>Where in the frame the text draws; null = <see cref="Api.Layer.AfterPost"/>.
+    ///     <see cref="Api.Layer.Overlay"/> puts it over everything, the game's menus included, with no depth test (debug
+    ///     readouts). For a label, the first line's layer is the whole label's.</summary>
+    public Layer? Layer { get; init; }
 }
 
 /// <summary>How <see cref="IDraw3DFrame.Label(Vector3, string, LabelStyle)"/> looks: one or two lines of text on a

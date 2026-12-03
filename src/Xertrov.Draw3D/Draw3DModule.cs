@@ -188,6 +188,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _ticks = 0;
         FramePacket p = _pool.Rent();
         p.Camera = cam.Snapshot;
+        p.Output = cam.OutputRect;
         p.Time = (float)(now % 3600.0);
         p.Update = f;
         _builder.Build(p, cam, info);
@@ -256,17 +257,21 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         var p = h.Target as FramePacket;
         h.Free();
         if (p == null) { return; }
-        try { self.render(arg[0], p); }
+        bool held = false;
+        try { held = self.render(arg[0], p); }
         catch (Exception e) { self.render_fault(e); }
-        finally { self._pool.Rendered(p); }
+        finally { if (!held) { self._pool.Rendered(p); } }
     }
 
+    /// <summary>Draws the world layers; true when the packet is now held for the Overlay layer (this frame's Present
+    ///     frees it).</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void render(nint ri, FramePacket p) {
-        if (_render_broken) { return; }
+    private bool render(nint ri, FramePacket p) {
+        if (_render_broken) { return false; }
         if (!_backend.Ready) { first_render(ri); }
-        _backend.Draw(p);
+        bool overlay = _backend.Draw(p);
         _rendered++;
+        return overlay && hold_overlay(p);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

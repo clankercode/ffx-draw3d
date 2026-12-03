@@ -71,6 +71,48 @@ public class PacketPoolTests {
     }
 
     [Fact]
+    public void overlay_hold_keeps_the_packet_until_present_frees_it() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        Assert.True(pool.HoldForOverlay(a));
+        Assert.Equal(PacketState.Overlay, pool.StateOf(a));
+        Assert.NotSame(a, pool.Rent());   // a held packet is never handed out
+        Assert.True(pool.BeginOverlay(a));
+        pool.ReclaimStale(5 + 10 * PacketPool.STALE_FRAMES);   // drawing: never reclaimed
+        Assert.Equal(PacketState.OverlayDrawing, pool.StateOf(a));
+        pool.OverlayDone(a);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(0, pool.Reclaimed);
+        Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void an_overlay_packet_no_present_drew_is_reclaimed_and_not_drawn_late() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        Assert.True(pool.HoldForOverlay(a));
+        pool.ReclaimStale(5 + PacketPool.STALE_FRAMES);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(1, pool.Reclaimed);
+        FramePacket again = pool.Rent();   // reused for a new frame
+        Assert.Same(a, again);
+        Assert.False(pool.BeginOverlay(a));   // the late Present must not draw it
+        pool.OverlayDone(a);                  // nor free it from under the builder
+        Assert.Equal(PacketState.Building, pool.StateOf(a));
+    }
+
+    [Fact]
+    public void holding_a_packet_that_was_not_queued_is_a_stray() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        Assert.False(pool.HoldForOverlay(a));
+        Assert.Equal(PacketState.Building, pool.StateOf(a));
+        Assert.Equal(1, pool.Strays);
+    }
+
+    [Fact]
     public void foreign_packet_is_refused() {
         var pool = new PacketPool();
         Assert.Throws<InvalidOperationException>(() => pool.Queued(new FramePacket(), 0));

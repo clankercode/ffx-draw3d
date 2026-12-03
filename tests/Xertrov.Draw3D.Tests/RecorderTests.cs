@@ -394,6 +394,31 @@ public class RecorderTests {
     }
 
     [Fact]
+    public void overlay_draws_never_depth_test_and_have_no_xray_pass() {
+        (Recorder r, FramePacket p) = New();
+        r.Line(A, B, new DrawStyle { Layer = Layer.Overlay, Depth = DepthMode.XRay });
+        Assert.Equal(1, p.ItemCount);   // no hidden pass
+        Assert.Equal(DepthMode.Always, p.Items[0].Key.Depth);
+        r.Line(A, B, new DrawStyle { Layer = Layer.Overlay, Depth = DepthMode.TestWrite });
+        Assert.Equal(1, p.ItemCount);   // same state as the first: merged into it
+        Assert.Equal(2, p.Items[0].Count);
+        Assert.Equal(DepthMode.Always, p.Items[0].Key.Depth);
+    }
+
+    [Fact]
+    public void text_and_labels_take_the_text_style_layer() {
+        (Recorder r, FramePacket p) = New();
+        r.Text(A, "hi", new TextStyle { Layer = Layer.Overlay, Background = Color4.Black });
+        Assert.All(p.Items.AsSpan(0, p.ItemCount).ToArray(), i => Assert.Equal(Layer.Overlay, i.Key.Layer));
+        int before = p.ItemCount;
+        r.Label(A, "tag", new LabelStyle { Text = new TextStyle { Layer = Layer.Overlay }, SecondLine = "two" });
+        Assert.True(p.ItemCount - before >= 4);   // leader, plate, two lines
+        for (int i = before; i < p.ItemCount; i++) { Assert.Equal(Layer.Overlay, p.Items[i].Key.Layer); }
+        r.Text(A, "default");
+        Assert.Equal(Layer.AfterPost, p.Items[p.ItemCount - 1].Key.Layer);
+    }
+
+    [Fact]
     public void label_records_leader_plate_and_text_above_the_anchor() {
         (Recorder r, FramePacket p) = New();
         r.Label(A, "Tidus");

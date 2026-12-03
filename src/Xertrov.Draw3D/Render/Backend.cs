@@ -12,7 +12,7 @@ namespace Xertrov.Draw3D.Render;
 /// <summary>Draws a <see cref="FramePacket"/> on the render thread inside the game's 3D pass (design 7). Called only
 ///     from the 0x2c render callback, so every D3D11 context call happens on the thread that owns the immediate
 ///     context. Any exception disables the backend for the session (the caller logs it once).</summary>
-internal sealed unsafe class Backend : IDisposable {
+internal sealed unsafe partial class Backend : IDisposable {
     private Device _device;
     private Context _ctx;
     private Pipelines? _pipes;
@@ -61,22 +61,23 @@ internal sealed unsafe class Backend : IDisposable {
     }
 
     /// <summary>Draws the packet's World-layer items (and, until the AfterPost hook lands in M3, its AfterPost items
-    ///     too, after them). Saves and restores every state it touches.</summary>
+    ///     too, after them). Saves and restores every state it touches. Returns whether the packet has Overlay items
+    ///     to draw in this frame's Present (<see cref="DrawOverlay"/>); their vertices stay in the rings until then.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public void Draw(FramePacket p) {
-        if (p.ItemCount == 0 || !p.Camera.IsValid) { return; }
+    public bool Draw(FramePacket p) {
+        if (p.ItemCount == 0 || !p.Camera.IsValid) { return false; }
         SavedState saved;
         StateGuard.Save(_ctx, &saved);
         try {
             Viewport(out Vector2 size);
             Game.Targets.ReportTarget(size);
-            if (size.X >= 1 && size.Y >= 1) {
-                Upload(p, out int lineBase, out int quadBase, out int triBase);
-                SetFrame(p, size);
-                LastDraws = 0;
-                DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
-                DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
-            }
+            if (size.X < 1 || size.Y < 1) { return false; }
+            Upload(p, out int lineBase, out int quadBase, out int triBase);
+            SetFrame(p, size);
+            LastDraws = 0;
+            DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
+            DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
+            return KeepOverlay(p, lineBase, quadBase, triBase);
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }

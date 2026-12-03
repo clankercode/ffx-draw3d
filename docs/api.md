@@ -199,6 +199,17 @@ float toWindow = _d3.Camera.OutputRect.Size.Y / 1080f;
 Text and labels use draw3d's signed-distance-field font (DejaVu Sans Bold, Latin-1), sharp from about 11 px up, with
 an outline. They draw on `Layer.AfterPost` by default; everything else draws on `Layer.World`.
 
+Three layers decide where in the frame a draw happens (`DrawStyle.Layer`, `TextStyle.Layer` for text and labels):
+
+| Layer | When | Depth | For |
+|---|---|---|---|
+| `World` | with the world, before the game's post-processing (fades, blur and the pause darkening apply) | tested | shapes, lines, beams, markers |
+| `AfterPost` | after post-processing, under the game's UI (until the M3 hook lands: drawn with `World`) | tested | text, labels, icons |
+| `Overlay` | over everything, the game's menus included, under mod windows (ImGui) | none: `Depth` is ignored | debug readouts that must stay readable |
+
+Overlay draws into the picture's rectangle of the window (`Camera.OutputRect`), so they line up with the world they
+point at under every aspect ratio and with Widerscreen.
+
 ## 6. Lines, paths, shapes and billboards
 
 ```csharp

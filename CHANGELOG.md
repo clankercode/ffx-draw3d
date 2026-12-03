@@ -42,3 +42,7 @@ change.
   summons and overdrives, closing camera, fanfare and fade); it was Field3D from the battle's end status on.
 - The `enabled` setting applies live (F7, no restart): off reports `Disabled`, builds and queues nothing and skips
   frame sources, while `Camera` stays current; on returns to `Ready`.
+- The `Overlay` layer draws: over the game's UI and menus, under mod windows, with no depth test, inside the picture's
+  rectangle of the window (an ImGui draw-list callback in Fahrenheit's Present; no back-buffer reference is kept).
+  It used to be recorded and never drawn. `TextStyle.Layer` puts text and labels on any layer.
+- `IDraw3DCamera.OutputRect` is in window pixels (it was letterboxed into the 3D target's size).

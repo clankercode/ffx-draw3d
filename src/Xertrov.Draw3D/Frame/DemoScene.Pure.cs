@@ -38,6 +38,13 @@ internal static class DemoScene {
             SecondLine = "team blue  Lv 18",
         });
         f.Text(new Vector3(0, -2, -35), "behind", new TextStyle { Color = Color4.Yellow });
+        // the Overlay layer: over everything (walls, the game's UI), crisp, for debug readouts
+        // (below the feet: in battle that is over the command window)
+        f.Text(Vector3.Zero, "overlay: over walls and UI", new TextStyle {
+            Color = Color4.Rgba(0.6f, 1f, 0.6f, 1f), SizePx = 15, Layer = Layer.Overlay, Background = Color4.Rgba(0, 0, 0, 0.55f),
+            OffsetPx = new Vector2(0, 70),
+        });
+        f.Ring(new Vector3(0, 0, 0), 20, new DrawStyle { Color = Color4.Rgba(0.6f, 1f, 0.6f, 0.9f), Thickness = 1.5f, Layer = Layer.Overlay });
 
         // a dashed path ahead and an arrow
         Span<Vector3> path = stackalloc Vector3[6];

@@ -7,11 +7,17 @@ internal enum PacketState {
     Building = 1,
     /// <summary>Its render callback is in the game's command stream; only the render thread may free it.</summary>
     Queued = 2,
+    /// <summary>Its render callback drew the world layers and kept it for the <c>Overlay</c> layer, which draws in the
+    ///     same frame's Present (render thread); freed there, or reclaimed as stale.</summary>
+    Overlay = 3,
+    /// <summary>The Overlay layer is drawing it (render thread, inside Present); never reclaimed.</summary>
+    OverlayDrawing = 4,
 }
 
 /// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Free (render
-///     callback). A queued packet is never handed out again until its callback ran or it is reclaimed as stale (its
-///     command list was dropped). The pool grows when nothing is free and never shrinks.</summary>
+///     callback), or → Overlay (render callback, the packet has Overlay items) → Free (Present). A queued or overlay
+///     packet is never handed out again until the render thread freed it or it is reclaimed as stale (its command list
+///     was dropped, or no Present drew it). The pool grows when nothing is free and never shrinks.</summary>
 internal sealed class PacketPool {
     /// <summary>Frames after which a queued packet whose callback never ran counts as dropped. The render thread
     ///     plays frame N while the main thread records N+1, and <c>syncRender</c> separates frames, so a callback that
@@ -81,11 +87,47 @@ internal sealed class PacketPool {
         }
     }
 
-    /// <summary>Frees queued packets older than <see cref="STALE_FRAMES"/> (main thread, once per frame).</summary>
+    /// <summary>The render callback drew the world layers and keeps the packet for the Overlay layer (render thread).
+    ///     False (and nothing changes) when the packet was not queued: it was reclaimed meanwhile.</summary>
+    public bool HoldForOverlay(FramePacket p) {
+        lock (_lock) {
+            foreach (Slot s in _slots) {
+                if (!ReferenceEquals(s.Packet, p)) { continue; }
+                if (s.State != PacketState.Queued) { break; }
+                s.State = PacketState.Overlay;
+                return true;
+            }
+            Strays++;
+            return false;
+        }
+    }
+
+    /// <summary>The Overlay layer starts drawing a held packet (render thread): Overlay → OverlayDrawing, which stale
+    ///     reclaim leaves alone. False when it is no longer held (reclaimed meanwhile): do not draw it.</summary>
+    public bool BeginOverlay(FramePacket p) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s == null || s.State != PacketState.Overlay) { return false; }
+            s.State = PacketState.OverlayDrawing;
+            return true;
+        }
+    }
+
+    /// <summary>The Overlay layer is done with the packet, drawn or skipped (render thread): Overlay or
+    ///     OverlayDrawing → Free. Any other state is left alone (it was reclaimed and may be in use again).</summary>
+    public void OverlayDone(FramePacket p) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s != null && s.State is PacketState.Overlay or PacketState.OverlayDrawing) { s.State = PacketState.Free; }
+        }
+    }
+
+    /// <summary>Frees queued and overlay packets older than <see cref="STALE_FRAMES"/> (main thread, once per
+    ///     frame).</summary>
     public void ReclaimStale(long frame) {
         lock (_lock) {
             foreach (Slot s in _slots) {
-                if (s.State == PacketState.Queued && frame - s.QueuedFrame >= STALE_FRAMES) {
+                if (s.State is PacketState.Queued or PacketState.Overlay && frame - s.QueuedFrame >= STALE_FRAMES) {
                     s.State = PacketState.Free;
                     Reclaimed++;
                 }
@@ -96,8 +138,10 @@ internal sealed class PacketPool {
     /// <summary>The packet's state (tests and the debug readout).</summary>
     public PacketState StateOf(FramePacket p) { lock (_lock) { return Find(p).State; } }
 
-    private Slot Find(FramePacket p) {
+    private Slot Find(FramePacket p) => FindOrNull(p) ?? throw new InvalidOperationException("the packet is not from this pool");
+
+    private Slot? FindOrNull(FramePacket p) {
         foreach (Slot s in _slots) { if (ReferenceEquals(s.Packet, p)) { return s; } }
-        throw new InvalidOperationException("the packet is not from this pool");
+        return null;
     }
 }

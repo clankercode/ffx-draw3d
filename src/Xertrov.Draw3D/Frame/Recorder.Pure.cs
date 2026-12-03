@@ -221,7 +221,10 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
             };
         }
         CullMode cull = stream is StreamKind.Triangles or StreamKind.Mesh ? s.Cull : CullMode.None;
-        _key = new PipelineKey(s.Layer ?? (textLike ? Layer.AfterPost : Layer.World), s.Depth, DepthPass.Normal, s.Blend, cull, stream, shader);
+        Layer layer = s.Layer ?? (textLike ? Layer.AfterPost : Layer.World);
+        // Overlay draws over everything (the game's UI too) with no depth buffer bound: no test, no x-ray pass
+        DepthMode depth = layer == Layer.Overlay ? DepthMode.Always : s.Depth;
+        _key = new PipelineKey(layer, depth, DepthPass.Normal, s.Blend, cull, stream, shader);
         _start = StreamEnd();
     }
 
@@ -856,7 +859,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         if (!Ok(c)) { Reject(); return; }
         float size = TextSize(t);
         Vector2 offset = SafeOffset(t.OffsetPx);
-        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha, Layer = t.Layer };
         if (t.Background is Color4 bg && bg.A > 0) {
             Vector2 block = TextLayout.Measure(BitmapFont.Default, text, size);
             Vector2 pad = LabelLayout.BackgroundPadding(size);
@@ -917,7 +920,7 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         TextStyle t = l.Text;
         LabelGeometry g = LabelLayout.Compute(BitmapFont.Default, text, l);
         Vector2 shift = SafeOffset(t.OffsetPx);
-        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha };
+        var style = new DrawStyle { Depth = t.Depth, XRayAlpha = t.XRayAlpha, Layer = t.Layer };
         Color4 colour = t.Color ?? Color4.White;
         if (!l.NoLeader && g.LeaderLength > 1f) {
             BeginItem(style with { Color = colour.WithAlpha(0.8f) }, StreamKind.Quads, ShaderKind.Color, true, false, anchor);

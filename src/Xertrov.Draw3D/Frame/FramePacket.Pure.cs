@@ -130,6 +130,9 @@ internal sealed class FramePacket {
     public int Rejected;
     /// <summary>The camera of the frame it was built for (main thread, in the delegation).</summary>
     public Maths.CameraSnapshot Camera;
+    /// <summary>Where the 3D picture is in the game window (window pixels) for that camera: the Overlay layer draws
+    ///     into it.</summary>
+    public ScreenRect Output;
     /// <summary>Resolved anchor positions for this frame (xyz game space, w = 1 valid / 0 absent), one per
     ///     <see cref="Anchors"/> entry; filled in the delegation after the build.</summary>
     public Vector4[] AnchorPositions = new Vector4[Recorder.MAX_ANCHORS];

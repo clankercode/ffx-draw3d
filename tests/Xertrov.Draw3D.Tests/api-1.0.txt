@@ -325,6 +325,7 @@ M TextStyle TextAlign Align { get; init; }
 M TextStyle Color4? Background { get; init; }
 M TextStyle Color4? Color { get; init; }
 M TextStyle DepthMode Depth { get; init; }
+M TextStyle Layer? Layer { get; init; }
 M TextStyle System.Numerics.Vector2 OffsetPx { get; init; }
 M TextStyle Color4? Outline { get; init; }
 M TextStyle float SizePx { get; init; }
