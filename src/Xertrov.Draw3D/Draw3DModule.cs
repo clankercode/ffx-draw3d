@@ -233,6 +233,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         AnchorResolver.Resolve(_mem, Tables(), p.Anchors.AsSpan(0, p.AnchorCount), p.AnchorPositions);
     }
 
+    private BattleActorsLatch _battle_actors;
+
     /// <summary>Where the game keeps actors now (main thread).</summary>
     private ActorTables Tables() {
         nint b = Base.Address;
@@ -242,7 +244,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             FieldActors: _mem.Pointer(b + GameAddresses.G_ACTORS),
             FieldActorCount: ActorCount(b),
             BattleChrs: _mem.Pointer(b + GameAddresses.G_BTL_CHR_TOP),
-            InBattle: btl is 1 or 2);
+            InBattle: _battle_actors.Update(btl));
     }
 
     private static int ActorCount(nint b) {

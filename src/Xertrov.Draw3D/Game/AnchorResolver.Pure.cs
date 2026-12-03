@@ -120,3 +120,18 @@ internal static class SceneKinds {
     public static SceneKind From(byte scene3d, sbyte btlStatus) =>
         btlStatus != 0 ? SceneKind.Battle : scene3d != 0 ? SceneKind.Field3D : SceneKind.Field2D;
 }
+
+/// <summary>Whether battle anchors resolve this frame, from <c>g_BtlStatus</c> (research/ffx/2026-11-23-battle-phase.md
+///     section 5, V): the fight (1, 2) and, once the fight was seen, the end (0x17..0x21: closing camera, fanfare, the
+///     fade out), whose actors stay on screen. Not the load (4..0x22 before the fight): its battle slots may still hold
+///     the last battle's actors. Before this, anchored items vanished the moment an escape left status 2, a few frames
+///     before the screen faded (draw3d AfterPost fade check, instance 27). Main thread.</summary>
+internal struct BattleActorsLatch {
+    private bool _fought;
+
+    public bool Update(sbyte btlStatus) {
+        if (btlStatus == 0) { _fought = false; return false; }
+        if (btlStatus is 1 or 2) { _fought = true; return true; }
+        return _fought;
+    }
+}

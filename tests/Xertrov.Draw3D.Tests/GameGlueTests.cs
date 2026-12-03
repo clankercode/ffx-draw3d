@@ -58,6 +58,22 @@ public unsafe class GameGlueTests {
     }
 
     [Fact]
+    public void battle_anchors_last_through_the_end_but_not_the_load() {
+        // g_BtlStatus (research battle-phase section 5): load 4..0x22, fight 1/2, end 0x17..0x21 (an escape: 1, 2, 0x1f, 0)
+        var latch = new BattleActorsLatch();
+        Assert.False(latch.Update(0));
+        Assert.False(latch.Update(0x0C));     // loading: the slots may hold the last battle's actors
+        Assert.False(latch.Update(0x22));
+        Assert.True(latch.Update(1));
+        Assert.True(latch.Update(2));
+        Assert.True(latch.Update(0x1F));      // the escape fade: actors still on screen
+        Assert.True(latch.Update(0x17));
+        Assert.False(latch.Update(0));        // the field is back
+        Assert.False(latch.Update(0x1F));     // a new battle's load reusing an end value: not yet fought
+        Assert.True(latch.Update(1));
+    }
+
+    [Fact]
     public void anchors_prefer_the_drawn_root_position() {
         // the root matrix row 3 is the root Ch_DrawMain submits; +0x0C is the simulated position
         var mem = new FakeMemory();

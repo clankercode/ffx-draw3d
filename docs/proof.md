@@ -26,7 +26,7 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 | Occlusion (hidden behind a wall; XRay dimmed; Always shown) | done | M1 spike; demo markers. |
 | Toggle diff (draws on vs off, same frame) | done | `enabled` applies live (694a1e3): Luca bridge on/off/on, only drawn pixels differ. |
 | Pixel identity (loaded vs not loaded, nothing drawn) | open | Needs two launches and a paused identical frame. |
-| Fades cover World and AfterPost drawings; `g_ScreenFadeDelegated` stays 0 | partly | By construction: World and AfterPost draw before `renderScreenFade` 0x0066a841 (research section 8); draw3d registers flag 0x4000 only. Not yet captured live: `goto_room` changes rooms without a fade (six frames during a hop, no darkening); needs a door or a battle transition. |
+| Fades cover World and AfterPost drawings; `g_ScreenFadeDelegated` stays 0 | done | A battle escape (Besaid, instance 27, reached by `battle.start`): enemy beams and rings (World) and enemy tags (AfterPost) darken with the scene to black over 6 frames, the Overlay readout stays on top. The first capture found the anchored drawings gone 3 frames before the fade (anchors stopped at `g_BtlStatus` 0x1f); fixed: battle anchors resolve through the battle's end phase once the fight was seen, never during the load (`BattleActorsLatch`, `GameGlueTests`). `goto_room` hops have no fade. |
 | Actor anchors in battle | done | Besaid battle: rings and beacons on enemies and party. |
 | Anchors follow the drawn model at 60 fps | done | 9cca249: mid-run frame at Luca bridge, ring under the running model. |
 | A pre-rendered (2D) room | done | Bevelle 182: `Field2D`, anchors and tags on the painted floor. |

@@ -34,6 +34,8 @@ change.
   with the World layer and the log says why. AfterPost never writes depth (`TestWrite` acts as `Test`). With MSAA
   on (untested) they draw without the depth test and the log says so once. The debug readout shows the AfterPost
   counts and its render-thread cost.
+- Fixed: drawings anchored to battle actors vanished a few frames before the screen faded at the end of a battle (an
+  escape); they now stay until the battle scene is gone, fading with it.
 - Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with
   the x-ray hidden pass like the text.
 - `LineVertex.Color`, `PointVertex.Color` and `BillboardInstance.Color` are `Color4?`: null takes the style's colour
