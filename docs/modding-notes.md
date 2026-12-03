@@ -97,5 +97,8 @@ If you only want to draw in the world, use draw3d's API (`docs/api.md`): it does
 - The windowed client's size hints pin min = max, so the window cannot be resized from outside.
 - Alt+Enter changes nothing under a private display.
 - Movies need a story-flag write to reach without playing.
+- Save slot 0 is the game's autosave. Room jumps (`goto_room`) and normal room changes rewrite it, so a test that
+  loads slot 0 starts wherever the last run ended. draw3d's run scripts load a control checkpoint instead
+  (`checkpoint.load`), which copies a fixed save into a free slot of 200 or above.
 
 `docs/proof.md` lists what is proven live and what is still open.
