@@ -90,12 +90,28 @@ If you only want to draw in the world, use draw3d's API (`docs/api.md`): it does
   a teammate's live run caught draw3d's sample doing exactly that. `IDraw3D.Camera` now turns invalid after half a
   second without a 3D frame. Do the same with any cache you keep.
 
-## 9. Things the test harness cannot do (yet)
+## 9. An ImGui window can take the game's keyboard
 
-- The PC Esc pause menu did not open from automated key input on two scratch instances in the same week, though an
-  earlier run opened it.
-- The windowed client's size hints pin min = max, so the window cannot be resized from outside.
-- Alt+Enter changes nothing under a private display.
+- Fahrenheit alpha12 skips the game's whole input update (`Phyre_PFramework_PInput_Update`) while ImGui wants the
+  mouse or the keyboard (`runtime/imgui.cs`, `h_pinput`). Any ImGui window under the pointer, or holding focus,
+  therefore freezes every key and pad button in the game, not only the ones aimed at the window.
+- draw3d's own debug readout did this. It is a plain text window, auto-sized from (12, 120), and on a 1920x1080
+  screen it covered the pointer in the middle. With it on, the PC Esc pause menu never opened, in the field or in
+  battle. With draw3d unloaded, or the readout off, the same input opened it on the first press (live, instance 27,
+  2026-12-04). The readout now passes `ImGuiWindowFlags.NoInputs`, and a test checks that every `ImGui.Begin` in
+  draw3d and its sample does too.
+- For your own mod: a window that only shows information should pass `NoInputs`, or draw straight to
+  `ImGui.GetForegroundDrawList()` the way the sample's readout line does. Keep focusable windows for settings the
+  player opens on purpose.
+
+## 10. Things the test harness cannot do (yet)
+
+- Key events sent through XTEST (`xdotool`) do not reach the game on the harness's kwin/Xwayland display: the first
+  key moves X focus to another window. The control's in-game `key` command works.
+- Without Widerscreen, the windowed client's size hints pin min = max, so the window cannot be resized from outside.
+- The stock game turns DXGI's Alt+Enter off (`DXGI_MWA_NO_ALT_ENTER`, set in `PRendererD3D11_createDeviceAndSwapChain`
+  0x00595800), so Alt+Enter does nothing without Widerscreen. Widerscreen's shortcut needs the game window in the
+  foreground, which XTEST cannot give it here (above).
 - Movies need a story-flag write to reach without playing.
 - Save slot 0 is the game's autosave. Room jumps (`goto_room`) and normal room changes rewrite it, so a test that
   loads slot 0 starts wherever the last run ended. draw3d's run scripts load a control checkpoint instead

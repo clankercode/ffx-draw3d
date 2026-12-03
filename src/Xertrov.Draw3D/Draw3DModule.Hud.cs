@@ -35,7 +35,12 @@ public sealed unsafe partial class Draw3DModule {
         if (!_hud_on || h == null) { return; }
         ImGui.SetNextWindowPos(new Vector2(12, 120), ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowBgAlpha(0.8f);
-        if (!ImGui.Begin("draw3d", ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing)) { ImGui.End(); return; }
+        // NoInputs: a window the mouse is over or that holds focus makes ImGui want the mouse or keyboard, and Fahrenheit
+        // then skips the game's whole PInput_Update (alpha12 runtime/imgui.cs h_pinput): with the readout over the
+        // pointer, no key reached the game (Esc never opened the pause menu, live 2026-12-04). The readout only shows text.
+        const ImGuiWindowFlags FLAGS = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing
+                                     | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoBringToFrontOnFocus;
+        if (!ImGui.Begin("draw3d", FLAGS)) { ImGui.End(); return; }
         ImGui.TextUnformatted($"{h.Status}{(h.Reason != null ? $": {h.Reason}" : "")}  {h.Kind}  frame {h.Frame}  cuts {h.Cuts}");
         double age = Maths.SnapshotCamera.Age(_camera.Stamp, System.Diagnostics.Stopwatch.GetTimestamp());
         if (age >= Maths.SnapshotCamera.STALE_SECONDS) {
