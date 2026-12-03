@@ -18,6 +18,20 @@ public class RecorderTests {
     private static readonly Vector3 A = new(1, 2, 3), B = new(4, 5, 6);
 
     [Fact]
+    public void afterpost_items_never_write_depth() {
+        // after post-processing nothing may change the scene depth: TestWrite on the AfterPost layer becomes Test
+        var p = new FramePacket();
+        var r = new Recorder();
+        r.Begin(p, Recorder.NullCamera.Instance, default, RecorderLimits.Default, null, 0);
+        r.Box(Vector3.Zero, Vector3.One, new DrawStyle { Depth = DepthMode.TestWrite, Layer = Layer.AfterPost });
+        r.Box(Vector3.Zero, Vector3.One, new DrawStyle { Depth = DepthMode.TestWrite });
+        Assert.Equal(2, p.ItemCount);
+        Assert.Equal(Layer.AfterPost, p.Items[0].Key.Layer);
+        Assert.Equal(DepthMode.Test, p.Items[0].Key.Depth);
+        Assert.Equal(DepthMode.TestWrite, p.Items[1].Key.Depth);   // the World layer keeps it
+    }
+
+    [Fact]
     public void world_width_ground_lines_carry_their_plane() {
         // a ground band is widened in its plane (shader), so its depth follows the floor (M2 live: screen-space
         // widening sank half of each segment into the floor at grazing angles)

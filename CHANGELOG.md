@@ -28,6 +28,12 @@ change.
 - `LabelStyle` plate fields for name tags: `PlateTop`/`PlateBottom` (gradient), `Border`, `Stripe`, `CornerPx`,
   `BorderPx`, `StripePx`, `PaddingPx`, `SecondLine` and `SecondLineStyle`; `IDraw3D.MeasureText` and
   `IDraw3D.MeasureLabel` (draw3d pixels, any thread).
+- The `AfterPost` layer is live: text, labels and icons draw after the game's post-processing (anti-aliasing, blur,
+  bright) and under its UI and screen fade, depth-tested against the scene, through a chaining hook on
+  `PostProcessManager_renderBright`. Without the hook, or after 120 frames in a row without its callback, they draw
+  with the World layer and the log says why. AfterPost never writes depth (`TestWrite` acts as `Test`). With MSAA
+  on (untested) they draw without the depth test and the log says so once. The debug readout shows the AfterPost
+  counts and its render-thread cost.
 - Fixed: plate corners were rounded from the wrong size (the plate's lift was counted in); text outlines now dim with
   the x-ray hidden pass like the text.
 - `LineVertex.Color`, `PointVertex.Color` and `BillboardInstance.Color` are `Color4?`: null takes the style's colour

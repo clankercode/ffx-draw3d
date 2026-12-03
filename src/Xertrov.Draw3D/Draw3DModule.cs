@@ -83,6 +83,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- lifecycle ----
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _enabled = _settings?.enabled.get() ?? true;
+        init_afterpost();
         _builder.Log = msg => _logger.Warning(msg);
         // the loader thread never writes the log itself (FhLogger has no lock): its lines wait for the next PostUpdate
         _builder.Resources = _resources = new ResourceCache(msg => _loader_log.Enqueue(msg));
@@ -117,6 +118,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- main thread: game updates ----
     private void on_post_update() {
         while (_loader_log.TryDequeue(out string? line)) { _logger.Warning(line); }
+        check_afterpost();
+        if (_backend.Warning is string w) { _backend.Warning = null; _logger.Warning(w); }
         _ticks++;
         apply_enabled(_settings?.enabled.get() ?? true);
         _hud_on = _settings?.debug_hud.get() == true;
@@ -167,6 +170,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private void frame() {
         long f = ++_frame;
         _pool.ReclaimStale(f);
+        afterpost_frame();
         nint scene = _mem.Pointer(GameAddresses.G_PHYRE_SCENE + Base.Address);
         if (scene == 0) { return; }
         nint renderer = _mem.Pointer(scene + GameAddresses.SCENE_RENDERER);
@@ -259,6 +263,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
             return;
         }
         _queued++;
+        afterpost_candidate(p);
     }
 
     /// <summary>A stats line every 10 s while the demo or the debug readout is on (main thread).</summary>
@@ -269,7 +274,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         _last_stats_s = now;
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "
                      + $"queue failures {_queue_failures}, faults {_faults}/{_render_faults}, last items {_last_items}, vertices {_last_vertices}, "
-                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), registered {_registered}, status {_status}");
+                     + $"packets {_pool.Count} (reclaimed {_pool.Reclaimed}, strays {_pool.Strays}), after post {_afterpost_queued}/{_afterpost_drawn}/{_afterpost_missed}, "
+                     + $"registered {_registered}, status {_status}");
     }
 
     // ---- render thread: the 0x2c callback ----
@@ -286,17 +292,18 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         finally { if (!held) { self._pool.Rendered(p); } }
     }
 
-    /// <summary>Draws the world layers; true when the packet is now held for the Overlay layer (this frame's Present
-    ///     frees it).</summary>
+    /// <summary>Draws the World layer; true when the packet is now held for a later pass of this frame: the AfterPost
+    ///     callback (which hands it on to the Overlay layer if it has Overlay items too) or the Overlay layer.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool render(nint ri, FramePacket p) {
         if (_render_broken) { return false; }
         if (!_backend.Ready) { first_render(ri); }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool overlay = _backend.Draw(p);
+        Render.Backend.Later later = _backend.Draw(p);
         _render_us = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
         _rendered++;
-        return overlay && hold_overlay(p);
+        if (later.AfterPost) { return _pool.HoldForAfterPost(p); }
+        return later.Overlay && hold_overlay(p);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -74,4 +74,18 @@ internal static class GameAddresses {
 
     /// <summary>Delegation flag for the world layer: after <c>Draw3DWorld</c>, before <c>endScene</c> (V, M1).</summary>
     public const uint FLAG_WORLD = 0x4000;
+
+    /// <summary><c>PostProcessManager_renderBright</c> 0x00695440, thiscall(pm; renderer, target) ret 8, the last post
+    ///     pass; its single caller 0x0066a704 runs in every frame the world delegation runs (ff33 research section 8,
+    ///     V). draw3d's AfterPost hook calls it, then queues the AfterPost callback.</summary>
+    public const nint RENDER_BRIGHT = 0x295440;
+
+    /// <summary>Scene +0x10cc: the post-process manager; pm +0x8c the scene colour surface (the finished picture after
+    ///     <c>renderBright</c>), pm +0x90 the scene depth surface (V, research sections 2 and 8).</summary>
+    public const int SCENE_PM = 0x10CC, PM_COLOR = 0x8C, PM_DEPTH = 0x90;
+
+    /// <summary>A Phyre render target (pm+0x8c, pm+0x90): byte +4 its kind (0 = 2D, 1 volume, 2 cube), +0x10 the
+    ///     render target view, +0x14 the depth-stencil view, both made on first bind (<c>createViews</c> 0x00591460,
+    ///     <c>bindRenderTargets</c> 0x0058c830; V, research section 8).</summary>
+    public const int TARGET_KIND = 0x4, TARGET_RTV = 0x10, TARGET_DSV = 0x14;
 }

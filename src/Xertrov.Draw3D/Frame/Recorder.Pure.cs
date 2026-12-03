@@ -227,8 +227,13 @@ internal sealed class Recorder : IDraw3DFrame, ILineSink, ITriSink {
         }
         CullMode cull = stream is StreamKind.Triangles or StreamKind.Mesh ? s.Cull : CullMode.None;
         Layer layer = s.Layer ?? (textLike ? Layer.AfterPost : Layer.World);
-        // Overlay draws over everything (the game's UI too) with no depth buffer bound: no test, no x-ray pass
-        DepthMode depth = layer == Layer.Overlay ? DepthMode.Always : s.Depth;
+        // Overlay draws over everything (the game's UI too) with no depth buffer bound: no test, no x-ray pass; after
+        // post-processing nothing may change the scene depth: AfterPost tests but never writes
+        DepthMode depth = layer switch {
+            Layer.Overlay => DepthMode.Always,
+            Layer.AfterPost when s.Depth == DepthMode.TestWrite => DepthMode.Test,
+            _ => s.Depth,
+        };
         _key = new PipelineKey(layer, depth, DepthPass.Normal, s.Blend, cull, stream, shader);
         _start = StreamEnd();
     }

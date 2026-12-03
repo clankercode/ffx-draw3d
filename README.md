@@ -106,8 +106,6 @@ your.mod.using.draw3d
 
 - **No drawing in full-screen menus, movies and loading screens.** There is no 3D scene there for a drawing to
   belong to.
-- **Text and labels are drawn with the world for now,** so motion blur and depth of field can soften them. A layer
-  after the game's post-processing (crisp text under the HUD) is planned.
 - **One far camera at Luca's stadium gate** hides drawings that stand out against the sea above the wall (seen once
   in four loads of one save). It is being looked into.
 

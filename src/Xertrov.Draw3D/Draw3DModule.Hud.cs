@@ -39,7 +39,10 @@ public sealed unsafe partial class Draw3DModule {
         ImGui.TextUnformatted($"items {h.Items}  vertices {h.Vertices}  draws {_backend.LastDraws}  anchors {h.Anchors}");
         ImGui.TextUnformatted($"dropped {h.Dropped}  rejected {h.Rejected}  faults {h.Faults}");
         ImGui.TextUnformatted($"packets {h.Packets} (reclaimed {h.Reclaimed}, strays {h.Strays})  overlay {h.OverlayDrawn} drawn, {h.OverlayDropped} superseded");
-        ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + overlay {_overlay_us:0} us (render thread)");
+        ImGui.TextUnformatted(_backend.AfterPostHooked
+            ? $"after post: {_afterpost_queued} queued, {_afterpost_drawn} drawn, {_afterpost_missed} missed{(_backend.AfterPostWithoutDepth ? " (no depth: MSAA)" : "")}"
+            : $"after post: drawn with the world ({_afterpost_off ?? "hook not installed"})");
+        ImGui.TextUnformatted($"cpu: build {_build_us:0} us (main), draw {_render_us:0} us + after post {_afterpost_us:0} us + overlay {_overlay_us:0} us (render thread)");
         ImGui.Separator();
         foreach (SourceStats s in h.Sources) {
             ImGui.TextUnformatted($"{s.Owner} {s.Kind} @{s.Order}: {(s.Disabled ? "disabled" : $"{s.Items} items, {s.Vertices} vertices, {s.Microseconds:0} us")}");

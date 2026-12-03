@@ -1,6 +1,7 @@
 using System.Numerics;
 using Xertrov.Draw3D.Api;
 using Xertrov.Draw3D.Frame;
+using Xertrov.Draw3D.Render;
 using Xunit;
 
 namespace Xertrov.Draw3D.Tests;
@@ -135,6 +136,136 @@ public class PacketPoolTests {
         Assert.Equal(PacketState.Free, pool.StateOf(a));
         Assert.Equal(0, pool.Reclaimed);
         Assert.Equal(0, pool.Strays);
+    }
+
+    private static long Tok(FramePacket p) => PacketPool.Serial(PacketPool.Token(p.Serial));
+
+    [Fact]
+    public void afterpost_hold_then_free() {
+        // World callback draws World, holds for the AfterPost callback (queued from renderBright the same frame)
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        Assert.Same(a, pool.TakeForRender(Tok(a)));
+        Assert.True(pool.HoldForAfterPost(a));
+        Assert.Equal(PacketState.AfterPost, pool.StateOf(a));
+        Assert.NotSame(a, pool.Rent());   // held: never handed out
+        Assert.Same(a, pool.TakeForAfterPost(Tok(a)));
+        Assert.Equal(PacketState.AfterPostDrawing, pool.StateOf(a));
+        pool.ReclaimStale(5 + 10 * PacketPool.STALE_FRAMES);   // drawing: never reclaimed
+        Assert.Equal(PacketState.AfterPostDrawing, pool.StateOf(a));
+        pool.AfterPostDone(a, keepForOverlay: false);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(0, pool.Reclaimed);
+        Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void afterpost_then_overlay_frees_after_present() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        Assert.True(pool.HoldForAfterPost(a));
+        pool.TakeForAfterPost(Tok(a));
+        pool.AfterPostDone(a, keepForOverlay: true);
+        Assert.Equal(PacketState.Overlay, pool.StateOf(a));
+        Assert.True(pool.BeginOverlay(a));
+        pool.OverlayDone(a);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(0, pool.Strays);
+    }
+
+    [Fact]
+    public void an_afterpost_packet_whose_callback_never_ran_is_reclaimed_and_not_drawn_late() {
+        // renderBright did not run (a renderer error exit): stale reclaim frees it; a late callback finds nothing
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        long token = Tok(a);
+        pool.TakeForRender(token);
+        pool.HoldForAfterPost(a);
+        pool.ReclaimStale(5 + PacketPool.STALE_FRAMES);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(1, pool.Reclaimed);
+        FramePacket again = pool.Rent();
+        Assert.Same(a, again);                       // re-rented with a new serial
+        Assert.Null(pool.TakeForAfterPost(token));   // the late callback draws nothing
+        Assert.Equal(PacketState.Building, pool.StateOf(again));
+        Assert.Equal(1, pool.Strays);
+    }
+
+    [Fact]
+    public void afterpost_take_needs_the_afterpost_state() {
+        // an AfterPost callback for a packet still Queued (its World callback has not run) or Rendering takes nothing
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 5);
+        Assert.Null(pool.TakeForAfterPost(Tok(a)));
+        Assert.Equal(PacketState.Queued, pool.StateOf(a));
+        pool.TakeForRender(Tok(a));
+        Assert.Null(pool.TakeForAfterPost(Tok(a)));
+        Assert.Equal(PacketState.Rendering, pool.StateOf(a));
+        Assert.Equal(2, pool.Strays);
+    }
+
+    [Fact]
+    public void afterpost_hold_keeps_leases_until_free() {
+        var pool = new PacketPool();
+        using var tex = new TextureHandle(default);
+        var payload = new CountingPayload();
+        tex.Publish(payload, 2, 2);
+        FramePacket a = pool.Rent();
+        Assert.Equal(0, ResourceIds.Shared.TextureId(a, tex));
+        pool.Queued(a, 5);
+        pool.TakeForRender(Tok(a));
+        pool.HoldForAfterPost(a);
+        tex.Dispose();
+        Assert.Equal(0, payload.Releases);            // held for AfterPost: the payload stays
+        pool.TakeForAfterPost(Tok(a));
+        Assert.Equal(0, payload.Releases);
+        pool.AfterPostDone(a, keepForOverlay: false);
+        Assert.Equal(1, payload.Releases);            // released when the packet is freed
+    }
+
+    [Fact]
+    public void afterpost_views_are_released_once_on_every_path_to_free() {
+        var released = new List<nint>();
+        Action<nint>? before = FramePacket.ReleaseView;
+        FramePacket.ReleaseView = v => { lock (released) { released.Add(v); } };
+        try {
+            var pool = new PacketPool();
+            // drawn: World -> AfterPost -> done
+            FramePacket a = pool.Rent();
+            a.AfterPostRtv = 11; a.AfterPostDsv = 12;
+            pool.Queued(a, 1); pool.TakeForRender(Tok(a)); pool.HoldForAfterPost(a);
+            pool.TakeForAfterPost(Tok(a)); pool.AfterPostDone(a, keepForOverlay: false);
+            Assert.Equal([11, 12], released);
+            // the AfterPost callback never came: reclaimed
+            released.Clear();
+            FramePacket b = pool.Rent();
+            b.AfterPostRtv = 21; b.AfterPostDsv = 22;
+            pool.Queued(b, 10); pool.TakeForRender(Tok(b)); pool.HoldForAfterPost(b);
+            pool.ReclaimStale(10 + PacketPool.STALE_FRAMES);
+            Assert.Equal([21, 22], released);
+            // the queue call failed
+            released.Clear();
+            FramePacket c = pool.Rent();
+            c.AfterPostRtv = 31;
+            pool.Queued(c, 20); pool.Unqueue(c);
+            Assert.Equal([31], released);
+            // nothing is released twice (Reset on the next Rent finds no views)
+            released.Clear();
+            pool.Rent(); pool.Rent(); pool.Rent();
+            Assert.Empty(released);
+        } finally {
+            FramePacket.ReleaseView = before;
+        }
+    }
+
+    private sealed class CountingPayload : IDisposable {
+        public int Releases { get; private set; }
+        public void Dispose() => Releases++;
     }
 
     [Fact]

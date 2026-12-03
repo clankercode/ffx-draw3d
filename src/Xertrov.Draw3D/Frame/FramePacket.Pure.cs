@@ -161,9 +161,26 @@ internal sealed class FramePacket {
         ReleaseResources();
     }
 
+    /// <summary>The scene colour and depth views for the AfterPost layer (D3D11 RTV and DSV, AddRef'd on the main thread
+    ///     when the AfterPost callback is queued); 0 = none. Released through <see cref="ReleaseView"/> whenever the
+    ///     packet is freed, drawn or not.</summary>
+    public nint AfterPostRtv, AfterPostDsv;
+
+    /// <summary>Releases one view reference (the module sets it to COM Release; tests count calls).</summary>
+    public static Action<nint>? ReleaseView;
+
     public void ReleaseResources() {
         ResourceIds.Release(Textures, 0, Retained);
         ResourceIds.Release(Meshes, 0, Retained);
+        ReleaseViews();
+    }
+
+    /// <summary>Drops the AfterPost views' references (idempotent).</summary>
+    public void ReleaseViews() {
+        nint rtv = AfterPostRtv, dsv = AfterPostDsv;
+        AfterPostRtv = AfterPostDsv = 0;
+        if (rtv != 0) { ReleaseView?.Invoke(rtv); }
+        if (dsv != 0) { ReleaseView?.Invoke(dsv); }
     }
 
     public PacketMark Mark() => new(LineCount, QuadCount, TriCount, ItemCount, AnchorCount, Textures.Count, Meshes.Count, Dropped, Rejected);

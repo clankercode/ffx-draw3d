@@ -204,7 +204,7 @@ Three layers decide where in the frame a draw happens (`DrawStyle.Layer`, `TextS
 | Layer | When | Depth | For |
 |---|---|---|---|
 | `World` | with the world, before the game's post-processing (fades, blur and the pause darkening apply) | tested | shapes, lines, beams, markers |
-| `AfterPost` | after post-processing, under the game's UI (until the M3 hook lands: drawn with `World`) | tested | text, labels, icons |
+| `AfterPost` | after post-processing (anti-aliasing, blur, bright), under the game's UI and screen fade; never writes depth (`TestWrite` acts as `Test`) | tested | text, labels, icons |
 | `Overlay` | over everything, the game's menus included, under mod windows (ImGui) | none: `Depth` is ignored | debug readouts that must stay readable |
 
 Overlay draws into the picture's rectangle of the window (`Camera.OutputRect`), so they line up with the world they

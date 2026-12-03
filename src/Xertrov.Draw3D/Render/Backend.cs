@@ -61,24 +61,34 @@ internal sealed unsafe partial class Backend : IDisposable {
         _fontSrv = _device.CreateShaderResourceView(_fontTexture, null, "font view");
     }
 
-    /// <summary>Draws the packet's World-layer items (and, until the AfterPost hook lands in M3, its AfterPost items
-    ///     too, after them). Saves and restores every state it touches. Returns whether the packet has Overlay items
-    ///     to draw in this frame's Present (<see cref="DrawOverlay"/>); their vertices stay in the rings until then.</summary>
+    /// <summary>The <c>renderBright</c> hook is installed: AfterPost items wait for their own callback
+    ///     (<see cref="DrawAfterPost"/>) instead of drawing with the World layer. Written on the main thread (the
+    ///     first update; cleared when AfterPost gives up), read by the World callback on the render thread.</summary>
+    public volatile bool AfterPostHooked;
+
+    /// <summary>What the World callback left for later passes of this frame.</summary>
+    public readonly record struct Later(bool AfterPost, bool Overlay);
+
+    /// <summary>Draws the packet's World-layer items, and its AfterPost items after them when the AfterPost hook is not
+    ///     installed. Saves and restores every state it touches. Returns which later passes have items: AfterPost
+    ///     (<see cref="DrawAfterPost"/>, its callback later in this frame's commands) and Overlay
+    ///     (<see cref="DrawOverlay"/>, this frame's Present); their vertices stay in the rings until then.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public bool Draw(FramePacket p) {
-        if (p.ItemCount == 0 || !p.Camera.IsValid) { return false; }
+    public Later Draw(FramePacket p) {
+        if (p.ItemCount == 0 || !p.Camera.IsValid) { return default; }
         SavedState saved;
         StateGuard.Save(_ctx, &saved);
         try {
             Viewport(out Vector2 size);
             Game.Targets.ReportTarget(size);
-            if (size.X < 1 || size.Y < 1) { return false; }
+            if (size.X < 1 || size.Y < 1) { return default; }
             Upload(p, out int lineBase, out int quadBase, out int triBase);
             SetFrame(p, size);
             LastDraws = 0;
             DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
-            DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
-            return KeepOverlay(p, lineBase, quadBase, triBase);
+            bool after = AfterPostHooked && KeepAfterPost(p, lineBase, quadBase, triBase);
+            if (!AfterPostHooked) { DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase); }
+            return new Later(after, KeepOverlay(p, lineBase, quadBase, triBase));
         } finally {
             StateGuard.Restore(_ctx, &saved);
         }
@@ -130,7 +140,8 @@ internal sealed unsafe partial class Backend : IDisposable {
         _ctx.DSSetShader(null, null, 0);
     }
 
-    private void DrawLayer(FramePacket p, Layer layer, int lineBase, int quadBase, int triBase) {
+    private void DrawLayer(FramePacket p, Layer layer, int lineBase, int quadBase, int triBase, bool depthless = false) {
+        _depthless = depthless;
         if (_orderBuf.Length < p.ItemCount) {
             _orderBuf = new int[p.ItemCount * 2];
             _distBuf = new float[p.ItemCount * 2];
@@ -166,6 +177,7 @@ internal sealed unsafe partial class Backend : IDisposable {
     }
 
     private BoundState _set;
+    private bool _depthless;   // this pass has no depth buffer bound: every item draws with depth Always
 
     private void BindStream(StreamKind s) {
         Pipelines pp = _pipes!;
@@ -216,7 +228,7 @@ internal sealed unsafe partial class Backend : IDisposable {
             _set.Constants = ic;
             _set.HasConstants = true;
         }
-        void* ps = pp.Pixel(k.Stream, k.Shader), blend = pp.Blend(k.Blend), depth = pp.Depth(k.Depth, k.Pass), raster = pp.Raster(k.Cull);
+        void* ps = pp.Pixel(k.Stream, k.Shader), blend = pp.Blend(k.Blend), depth = pp.Depth(_depthless ? DepthMode.Always : k.Depth, k.Pass), raster = pp.Raster(k.Cull);
         if (ps != _set.Ps) { _ctx.PSSetShader(ps, null, 0); _set.Ps = ps; }
         if (blend != _set.Blend) { _ctx.OMSetBlendState(blend, null, 0xFFFFFFFF); _set.Blend = blend; }
         if (depth != _set.Depth) { _ctx.OMSetDepthStencilState(depth, 0); _set.Depth = depth; }

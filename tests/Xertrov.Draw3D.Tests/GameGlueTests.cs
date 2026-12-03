@@ -38,6 +38,26 @@ public unsafe class GameGlueTests {
     }
 
     [Fact]
+    public void scene_views_are_on_the_render_target_itself() {
+        // research section 8 (createViews 0x00591460, bindRenderTargets 0x0058c830): render target rt (kind byte
+        // [rt+4] == 0, 2D) -> RTV [rt+0x10], DSV [rt+0x14]; [rt] is the texture, not a level of indirection. The first
+        // live run read [[rt]+0x10] and found no view in any frame.
+        var mem = new FakeMemory();
+        const nint pm = 0x1000, colour = 0x2000, depth = 0x3000, texture = 0x4000;
+        mem.Pointers[colour] = texture; mem.Pointers[colour + 0x10] = 0xC0FFEE;
+        mem.Pointers[texture + 0x10] = 0xBAD;           // a texture field: must not be read as the view
+        mem.Pointers[pm + 0x90] = depth; mem.Pointers[depth + 0x14] = 0xDE9;
+        Assert.Equal((nint)0xC0FFEE, SceneTargets.ColourView(mem, colour));
+        Assert.Equal((nint)0xDE9, SceneTargets.DepthView(mem, pm));
+        mem.Bytes[colour + 4] = 2;                       // a cube target: its views are per face, not used
+        Assert.Equal((nint)0, SceneTargets.ColourView(mem, colour));
+        Assert.Equal((nint)0, SceneTargets.ColourView(mem, 0));
+        Assert.Equal((nint)0, SceneTargets.DepthView(mem, 0));
+        mem.Pointers.Remove(pm + 0x90);
+        Assert.Equal((nint)0, SceneTargets.DepthView(mem, pm));
+    }
+
+    [Fact]
     public void anchors_prefer_the_drawn_root_position() {
         // the root matrix row 3 is the root Ch_DrawMain submits; +0x0C is the simulated position
         var mem = new FakeMemory();

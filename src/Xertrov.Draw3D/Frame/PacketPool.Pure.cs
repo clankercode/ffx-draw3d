@@ -14,14 +14,21 @@ internal enum PacketState {
     OverlayDrawing = 4,
     /// <summary>Its render callback is drawing it (render thread); never reclaimed.</summary>
     Rendering = 5,
+    /// <summary>Its render callback drew the World layer and keeps it for the <c>AfterPost</c> layer, whose callback
+    ///     the <c>renderBright</c> hook queued later in the same frame's command list; freed (or handed to the Overlay
+    ///     layer) there, or reclaimed as stale when that callback never comes.</summary>
+    AfterPost = 6,
+    /// <summary>The AfterPost callback is drawing it (render thread); never reclaimed.</summary>
+    AfterPostDrawing = 7,
 }
 
-/// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Rendering (render
-///     callback) → Free, or → Overlay (the packet has Overlay items) → OverlayDrawing (Present) → Free. A queued or
-///     overlay packet is never handed out again until the render thread freed it or it is reclaimed as stale (its
-///     command list was dropped, or no Present drew it); a packet the render thread is drawing is never reclaimed. The
-///     render callback finds its packet by serial, so a late callback never touches a packet rented again. The pool
-///     grows when nothing is free and never shrinks.</summary>
+/// <summary>Frame packets with explicit owners: Free → Building (main) → Queued (command stream) → Rendering (World
+///     callback) → then, in frame order: → AfterPost (the packet has AfterPost items) → AfterPostDrawing (the AfterPost
+///     callback) → Overlay or Free; → Overlay (Overlay items) → OverlayDrawing (Present) → Free; or → Free. A held
+///     packet (Queued, AfterPost, Overlay) is never handed out again until the render thread freed it or it is
+///     reclaimed as stale (its command list was dropped, or the later pass never came); a packet the render thread is
+///     drawing is never reclaimed. Both callbacks find their packet by serial, so a late callback never touches a
+///     packet rented again. The pool grows when nothing is free and never shrinks.</summary>
 internal sealed class PacketPool {
     /// <summary>Frames after which a queued packet whose callback never ran counts as dropped. The render thread
     ///     plays frame N while the main thread records N+1, and <c>syncRender</c> separates frames, so a callback that
@@ -131,6 +138,44 @@ internal sealed class PacketPool {
         }
     }
 
+    /// <summary>The World callback drew the World layer and keeps the packet it took for the AfterPost callback (render
+    ///     thread): Rendering → AfterPost. False (and a stray) when it is not the callback's packet.</summary>
+    public bool HoldForAfterPost(FramePacket p) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s != null && s.State == PacketState.Rendering) { s.State = PacketState.AfterPost; return true; }
+            Strays++;
+            return false;
+        }
+    }
+
+    /// <summary>The AfterPost callback for the packet queued with <paramref name="serial"/> starts (render thread):
+    ///     AfterPost → AfterPostDrawing, which stale reclaim leaves alone. Null (a stray) when no packet with that serial
+    ///     is held for AfterPost (reclaimed and rented again, or its World callback has not run): draw nothing.</summary>
+    public FramePacket? TakeForAfterPost(long serial) {
+        lock (_lock) {
+            foreach (Slot s in _slots) {
+                if ((s.Packet.Serial & 0xFFFF_FFFF) != serial) { continue; }
+                if (s.State != PacketState.AfterPost) { break; }
+                s.State = PacketState.AfterPostDrawing;
+                return s.Packet;
+            }
+            Strays++;
+            return null;
+        }
+    }
+
+    /// <summary>The AfterPost callback is done with the packet it took (render thread): AfterPostDrawing → Overlay when
+    ///     <paramref name="keepForOverlay"/> (this frame's Present draws its Overlay items), else → Free. Any other state
+    ///     is left alone.</summary>
+    public void AfterPostDone(FramePacket p, bool keepForOverlay) {
+        lock (_lock) {
+            Slot? s = FindOrNull(p);
+            if (s == null || s.State != PacketState.AfterPostDrawing) { Strays++; return; }
+            if (keepForOverlay) { s.State = PacketState.Overlay; } else { Free(s); }
+        }
+    }
+
     /// <summary>The Overlay layer starts drawing a held packet (render thread): Overlay → OverlayDrawing, which stale
     ///     reclaim leaves alone. False when it is no longer held (reclaimed meanwhile): do not draw it.</summary>
     public bool BeginOverlay(FramePacket p) {
@@ -151,12 +196,12 @@ internal sealed class PacketPool {
         }
     }
 
-    /// <summary>Frees queued and overlay packets older than <see cref="STALE_FRAMES"/> (main thread, once per
-    ///     frame).</summary>
+    /// <summary>Frees held packets (queued, held for AfterPost or for the Overlay layer) older than
+    ///     <see cref="STALE_FRAMES"/> (main thread, once per frame).</summary>
     public void ReclaimStale(long frame) {
         lock (_lock) {
             foreach (Slot s in _slots) {
-                if (s.State is PacketState.Queued or PacketState.Overlay && frame - s.QueuedFrame >= STALE_FRAMES) {
+                if (s.State is PacketState.Queued or PacketState.AfterPost or PacketState.Overlay && frame - s.QueuedFrame >= STALE_FRAMES) {
                     Free(s);
                     Reclaimed++;
                 }

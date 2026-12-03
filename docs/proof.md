@@ -26,7 +26,7 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 | Occlusion (hidden behind a wall; XRay dimmed; Always shown) | done | M1 spike; demo markers. |
 | Toggle diff (draws on vs off, same frame) | done | `enabled` applies live (694a1e3): Luca bridge on/off/on, only drawn pixels differ. |
 | Pixel identity (loaded vs not loaded, nothing drawn) | open | Needs two launches and a paused identical frame. |
-| Fades cover World drawings; `g_ScreenFadeDelegated` stays 0 | partly | By construction: World draws before `renderScreenFade` 0x0066a841 (research section 8); draw3d registers flag 0x4000 only. Not yet captured live. |
+| Fades cover World and AfterPost drawings; `g_ScreenFadeDelegated` stays 0 | partly | By construction: World and AfterPost draw before `renderScreenFade` 0x0066a841 (research section 8); draw3d registers flag 0x4000 only. Not yet captured live: `goto_room` changes rooms without a fade (six frames during a hop, no darkening); needs a door or a battle transition. |
 | Actor anchors in battle | done | Besaid battle: rings and beacons on enemies and party. |
 | Anchors follow the drawn model at 60 fps | done | 9cca249: mid-run frame at Luca bridge, ring under the running model. |
 | A pre-rendered (2D) room | done | Bevelle 182: `Field2D`, anchors and tags on the painted floor. |
@@ -37,7 +37,7 @@ Status: **done**, **partly** (some cases shown), **open** (not shown yet).
 | Aspect sweep with Widerscreen (16:9, 21:9, 32:9, tall) | done | ffx-widerscreen (instance 22, `draw3d-widerscreen-check/verdict.md`): every settled case PASS. One transient FAIL (the first capture after a 5120 to 1080 resize in battle put the overlay 2020 px right, off screen) was the overlay using the previous Present's window size; fixed in 39a962d (the overlay letterboxes into the back buffer it draws to; `GameGlueTests.a_stale_window_explains_the_widerscreen_resize_offset`). Not reached: actor rings in the added side strips; the overlay over the command window at wide sizes. Open: a live re-run of the resize. |
 | MSAA on/off | open | |
 | FMV, sphere grid, resize, Alt+Enter | open | |
-| AfterPost layer (crisp text after post-processing) | open | Hook point found (`renderBright` 0x00695440, research section 8); brief in ff33 notes `draw3d-afterpost/`. |
+| AfterPost layer (crisp text after post-processing) | done | Chaining hook on `renderBright` 0x00695440 queues a second render callback per frame; instance 27, demo and sample on, Luca 123, room 77 and a Besaid battle: `after post 2513/2513/0` (queued/drawn/missed), 2 packets, 0 reclaimed, 0 strays, 0 faults; labels and tags drawn, AfterPost pass 23-25 us on the render thread. The first run found no scene view in any frame (the view chain was one pointer too deep, research section 8 corrected); 120 misses in a row now put AfterPost back on the World layer and log why. |
 | One far camera at Luca's gate hides drawings above the wall | open | Notes `draw3d-issues/sea-backdrop-occlusion.md`; needs the depth readback. |
 
 ## Reviews
