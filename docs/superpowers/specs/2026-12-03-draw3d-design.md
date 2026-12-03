@@ -327,6 +327,23 @@ their own fallback in 2D rooms check `SceneKind`.
   once (a sample-0 depth-resolve pass is a later option). Confirmed live before it ships: the bound target after SMAA
   and FXAA, that VFX and post passes leave pm+0x90 as the world left it, and that `g_ScreenFadeDelegated`
   0x00ccb9c1 stays 0.
+- **World, split by depth write (task 20, 2026-12-03):** after the 0x4000 callback the game records a `postTransparent`
+  pass (`beginScene(0)` 0x00669774, no clear; `renderWorld` on the map and character worlds; `endScene(1)` 0x0066982c)
+  that draws refractive water into the scene colour, depth-tested against the scene depth (ff33 research
+  `2026-12-03-draw3d-late-draw.md`, V for the recording). Draws that did not write depth are painted over where the
+  water is (live: room 77 sea; Test and XRay cut, TestWrite and AfterPost whole). So the World layer is drawn in two
+  callbacks, like any engine's opaque-then-transparent order:
+  - **World early** (0x4000, as now): items whose depth mode writes depth (`TestWrite`). Water in front still covers
+    them, as it covers the game's own models.
+  - **World late:** items that write no depth (`Test`, `XRay`, `Always`). A chaining hook on `PhyreScene_isGlowAfterVFX`
+    0x0065efa0 (fastcall(scene), result in AL), acting only on the call returning to 0x00669842 (the join after
+    `postTransparent`, reached on both its run and skip branches before glow; the second caller 0x00669ec9 is after
+    the VFX), records `beginScene(0)` (binds the selected scene colour pm+0x8c and depth pm+0x90 without a clear: on
+    the skip branch they were selected but never bound), the 0x2c callback for the same packet, and `endScene(1)` (a
+    fresh resolve after draw3d's pixels, which MSAA needs). The packet is held between the two like AfterPost holds
+    it (a pool state per pass; stale reclaim covers it). Without the hook, or until it is seen to work, late items
+    draw in the early callback, as today.
+  - Trade-off: a line or ring under the surface of refractive water shows over the water. Depth-writing solids do not.
 - **Overlay layer:** ImGui background draw list in `render_imgui`; positions from `WorldToScreen` mapped through
   `IDraw3DCamera.OutputRect`.
 - **MSAA (World):** state objects do not depend on sample count; only the rasterizer's `MultisampleEnable` and
