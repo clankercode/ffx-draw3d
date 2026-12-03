@@ -5,6 +5,12 @@ namespace Xertrov.Draw3D.Tests;
 
 /// <summary>The stats line's cost summary: p50, p99, mean, max and over-budget count per kind since the last line.</summary>
 public class CostWindowTests {
+    private static CostWindow Collecting() {
+        var w = new CostWindow();
+        w.SetCollecting(true);
+        return w;
+    }
+
     [Fact]
     public void summary_is_per_kind_then_resets() {
         var w = new CostWindow();
@@ -24,13 +30,55 @@ public class CostWindowTests {
 
     [Fact]
     public void a_callback_records_inclusive_and_exclusive_time_and_a_fault_only_a_count() {
-        var w = new CostWindow();
+        var w = Collecting();
         w.Callback(totalUs: 340, buildUs: 300, faulted: false);   // built: exclusive = 40
         w.Callback(totalUs: 12, buildUs: 0, faulted: false);      // nothing built: all of it is the callback's own
         w.Callback(totalUs: 9000, buildUs: 0, faulted: true);     // a fault escaped: not a cost sample
-        Assert.Equal(", delegation us (exclusive: the callback less the build) p50/p99/mean/max 26/40/26/40 over 50: 0 (2), "
+        Assert.Equal(", build us p50/p99/mean/max 300/300/300/300 over 1000: 0 (1), "
+                     + "delegation us (exclusive: the callback less the build) p50/p99/mean/max 26/40/26/40 over 50: 0 (2), "
                      + "delegation us (inclusive: the whole callback) p50/p99/mean/max 176/337/176/340 (2), "
                      + "faulted callbacks 1 (not timed)", w.Summary());
+    }
+
+    // The order the delegation callback uses (Draw3DModule.on_delegation and frame): BeginCallback, Built from the
+    // build's finally, EndCallback after the whole callback.
+    [Fact]
+    public void a_fault_after_a_good_build_records_none_of_the_callbacks_samples() {
+        var w = Collecting();
+        w.BeginCallback();
+        w.Built(CostWindow.STRESS_BULK, 700);       // the build finished
+        w.EndCallback(900, faulted: true);          // then anchors or queueing threw
+        Assert.Equal(", faulted callbacks 1 (not timed)", w.Summary());
+    }
+
+    [Fact]
+    public void a_callback_that_built_nothing_does_not_reuse_the_previous_build() {
+        var w = Collecting();
+        w.BeginCallback();
+        w.Built(CostWindow.BUILD, 500);
+        w.EndCallback(520, faulted: false);
+        w.BeginCallback();                          // early return: no camera, nothing to build
+        w.EndCallback(8, faulted: false);
+        Assert.Equal(", build us p50/p99/mean/max 500/500/500/500 over 1000: 0 (1), "
+                     + "delegation us (exclusive: the callback less the build) p50/p99/mean/max 14/20/14/20 over 50: 0 (2), "
+                     + "delegation us (inclusive: the whole callback) p50/p99/mean/max 264/515/264/520 (2)", w.Summary());
+    }
+
+    [Fact]
+    public void nothing_is_recorded_while_not_collecting_and_a_restart_drops_the_old_window() {
+        var w = new CostWindow();
+        w.BeginCallback(); w.Built(CostWindow.BUILD, 400); w.EndCallback(420, faulted: false);
+        Assert.Equal("", w.Summary());              // readout off: nothing collected
+        Assert.True(w.SetCollecting(true));         // F7 on: a new window
+        Assert.False(w.SetCollecting(true));        // still on: not a restart
+        w.BeginCallback(); w.Built(CostWindow.BUILD, 999); w.EndCallback(1000, faulted: false);
+        w.SetCollecting(false);                     // off for a while
+        w.BeginCallback(); w.Built(CostWindow.BUILD, 777); w.EndCallback(800, faulted: false);
+        Assert.True(w.SetCollecting(true));         // on again: the 999 µs window before it stopped is dropped
+        w.BeginCallback(); w.Built(CostWindow.BUILD, 100); w.EndCallback(110, faulted: false);
+        Assert.Equal(", build us p50/p99/mean/max 100/100/100/100 over 1000: 0 (1), "
+                     + "delegation us (exclusive: the callback less the build) p50/p99/mean/max 10/10/10/10 over 50: 0 (1), "
+                     + "delegation us (inclusive: the whole callback) p50/p99/mean/max 110/110/110/110 (1)", w.Summary());
     }
 
     [Fact]

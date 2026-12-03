@@ -107,8 +107,9 @@ change.
   one decimal place, and counts reversed timestamp pairs instead of showing them as 0 µs.
 - The stats line logs, per 10 s window, each cost's p50, p99, mean, max and the count over its budget: the frame build
   (per stress phase), the delegation callback's own work (exclusive: the callback less the build) and the whole
-  callback (inclusive: the time the game's delegation mutex is held). A callback a fault escaped is counted, not
-  timed; the window starts again when logging is switched back on. Live, the stress scene alone (7 679 frames, a
+  callback (inclusive: the time the game's delegation mutex is held), all three recorded together when the callback
+  ends. A callback a fault escaped (even after its build finished) is counted, not timed; the window starts again
+  when logging is switched back on. Live, the stress scene alone (7 679 frames, a
   busy host): build median 0.76 ms with `Lines(span)`, 0.99 ms with separate `Line` calls; the callback's own work
   15 µs (1.4 % over 50 µs); 6 µs with nothing to draw. The tail goes over 1 ms (27 % of `Lines(span)` frames), so
   criterion 4 is recorded as met by the typical frame only.

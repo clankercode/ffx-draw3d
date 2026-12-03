@@ -33,6 +33,12 @@ internal sealed class CostWindow {
     private readonly double[][] _samples = [new double[SAMPLES], new double[SAMPLES], new double[SAMPLES], new double[SAMPLES], new double[SAMPLES]];
     /// <summary>Callbacks left out of every kind because a fault escaped them (their time is not a cost sample).</summary>
     private int _faulted;
+    /// <summary>This callback's frame build, held until the callback ends: a callback a fault escapes records none of its
+    ///     samples, the build included (<see cref="EndCallback"/>).</summary>
+    private int _pending_kind = -1;
+    private double _pending_us;
+    /// <summary>Costs are collected only while the stats line is on (<see cref="SetCollecting"/>).</summary>
+    public bool Collecting { get; private set; }
 
     /// <summary>The stress scene's phase at <paramref name="timeMs"/> (the same clock the scene reads).</summary>
     public static int StressKind(long timeMs) => StressScene.Bulk(timeMs) ? STRESS_BULK : STRESS_LINES;
@@ -48,13 +54,43 @@ internal sealed class CostWindow {
     /// <summary>A callback a fault escaped: counted, not timed.</summary>
     public void Faulted() => _faulted++;
 
-    /// <summary>One delegation callback: <paramref name="totalUs"/> is the whole callback, <paramref name="buildUs"/>
-    ///     the frame build inside it (0 when it built nothing). Records the inclusive and the exclusive time, or only
-    ///     a fault count when a fault escaped it.</summary>
-    public void Callback(double totalUs, double buildUs, bool faulted) {
+    /// <summary>Turns collection on or off (main thread, each frame). Turning it on after it was off drops what was
+    ///     collected before it stopped, so the next line covers only its own window. Returns true when it just started.</summary>
+    public bool SetCollecting(bool on) {
+        bool started = on && !Collecting;
+        if (started) { Reset(); }
+        Collecting = on;
+        return started;
+    }
+
+    /// <summary>The start of one delegation callback: no build is held from an earlier one.</summary>
+    public void BeginCallback() => _pending_kind = -1;
+
+    /// <summary>This callback built a frame of <paramref name="kind"/> in <paramref name="us"/>; held until
+    ///     <see cref="EndCallback"/>. Also called for a build that threw, so its time is still taken out of the exclusive
+    ///     time (the callback then faults and records nothing).</summary>
+    public void Built(int kind, double us) { _pending_kind = kind; _pending_us = us; }
+
+    /// <summary>The end of the callback begun by <see cref="BeginCallback"/>: <paramref name="totalUs"/> is the whole
+    ///     callback. While collecting, records the build (if one ran), the inclusive time and the exclusive time (the
+    ///     callback less the build) together, or only a fault count when a fault escaped the callback.</summary>
+    public void EndCallback(double totalUs, bool faulted) {
+        int kind = _pending_kind;
+        _pending_kind = -1;
+        if (!Collecting) { return; }
         if (faulted) { Faulted(); return; }
+        double build = kind >= 0 ? _pending_us : 0;
+        if (kind >= 0) { Add(kind, build); }
         Add(DELEGATION_INCLUSIVE, totalUs);
-        Add(DELEGATION, totalUs - buildUs);
+        Add(DELEGATION, totalUs - build);
+    }
+
+    /// <summary>One whole callback at once (<see cref="BeginCallback"/>, <see cref="Built"/>, <see cref="EndCallback"/>):
+    ///     <paramref name="buildUs"/> is its frame build of kind <see cref="BUILD"/>, 0 when it built nothing.</summary>
+    public void Callback(double totalUs, double buildUs, bool faulted) {
+        BeginCallback();
+        if (buildUs > 0) { Built(BUILD, buildUs); }
+        EndCallback(totalUs, faulted);
     }
 
     /// <summary>Drops what was collected (collection stopped and restarted: the next line covers only its own window).</summary>

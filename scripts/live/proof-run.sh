@@ -4,7 +4,8 @@
 #   esc      the PC Esc pause menu over 3D, field then battle (readout on: the NoInputs regression)
 #   menu     the field menu: late and after post counts through the menu's capture frames
 #   resize   Widerscreen live resize in battle: 1920x1080 -> 5120x1440 -> 1080x1440 -> 1920x1080
-#   stress   dev.stress timing: the stats line's p50/p99/mean/max per stress phase, field then battle
+#   stress   criterion 4's gate: dev.stress alone (no demo, no sample), 62 s field then 62 s battle: build per
+#            stress phase, callback exclusive and inclusive, GPU; the stats lines are kept in OUT
 #   cost     the delegation callback's own cost with the demo + sample, then with nothing to draw
 #
 # Use an assigned scratch slot and a private Fahrenheit home with ff33.control and ff33.devtools in mods/loadorder.
@@ -12,7 +13,10 @@
 # /data/ff33-scratch/ffx-saves/checkpoints. This runner never uses or writes save slot 0; the game can still autosave
 # in its scratch prefix. The runner only stops an instance it launched. Do not hand off the slot during the run.
 # Environment (defaults: the maintainer's machine):
-#   D3_FH_HOME   private Fahrenheit tree with the deployed mods (draw3d, its sample, Widerscreen, fps-unlock, above)
+#   D3_FH_HOME   private Fahrenheit tree with the deployed mods (draw3d, its sample, Widerscreen, fps-unlock, above).
+#                It must hold the marker file .draw3d-proof-scratch (create it on purpose, in a scratch tree only: the
+#                runner rewrites the tree's draw3d settings and load order), and its config, mods and logs must be real
+#                directories inside it (no symlink out to another tree). Homes of live games are refused.
 #   D3_INSTANCE  scratch tmc slot (default 27); D3_ALLOW_INSTANCE must equal it for 20, 22-26, 28-29 (never 21)
 #   D3_PREPARE   ff33's scripts/tmc-prepare-fahrenheit.sh (tmc's --prepare hook for a Fahrenheit tree)
 #   D3_CP        control checkpoint to load (default: Luca bridge, room 123; loads from a scratch slot >= 200)
@@ -39,8 +43,19 @@ esac
 H=${D3_FH_HOME:-/data/ff33-wt/fh-draw3d}
 [[ -d $H/mods/xertrov.draw3d ]] || die "missing draw3d deployment at $H/mods/xertrov.draw3d"
 H=$(cd -- "$H" && pwd -P)
+# The runner edits this tree, so it must be a scratch tree someone marked for it, never a live game's home.
+case $H in
+    */fh-playthrough-*|*/fh-live*|*/fh-rolling*) die "$H is a live game's Fahrenheit home; use a private scratch copy" ;;
+esac
+[[ -f $H/.draw3d-proof-scratch && ! -L $H/.draw3d-proof-scratch ]] ||
+    die "$H has no .draw3d-proof-scratch marker: create it only in a private scratch tree this runner may rewrite"
 CFG=$H/config/global/xertrov.draw3d/Xertrov.Draw3D.Draw3DModule.json
 ORDER=$H/mods/loadorder
+# Every directory on the way to a file the runner writes or reads as evidence must be a real directory inside $H.
+for dir in config config/global config/global/xertrov.draw3d mods logs; do
+    [[ -d $H/$dir && ! -L $H/$dir ]] || die "$H/$dir must be a real directory inside the scratch tree, not a symlink"
+    [[ $(cd -- "$H/$dir" && pwd -P) == "$H/$dir" ]] || die "$H/$dir resolves outside $H"
+done
 for file in "$CFG" "$ORDER"; do
     [[ -f $file && ! -L $file && -r $file ]] || die "missing or unsafe settings file: $file"
 done
@@ -248,10 +263,20 @@ boot() { # boot <note> [display size]
         --prepare "$PREPARE" --exe "$H/bin/fhstage0.exe" --exe-arg '{game_exe}' \
         --max-fps 120 --resolution 1920x1080 --display-size "${2:-1920x1080}"; then
         owned=1
+    elif slot_status "$slug"; then
+        # tmc can fail after it spawned the game (or after it set up the slot): the slot carries this run's slug, so
+        # the run owns it and the EXIT path stops it.
+        owned=1
+        arm_signals
+        die "launch of FFX instance $N failed after it started ($slug); stopping it"
+    else
+        # Nothing carries this run's slug, so it is not ours to stop; tmc may still have left its setup behind.
+        arm_signals
+        die "launch failed for FFX instance $N; nothing of this run's is running. If tmc left the slot set up" \
+            "(tmc list --game ffx -i $N), clean it up with tmc stop --game ffx -i $N after checking it is yours"
     fi
     arm_signals
     (( signal_status == 0 )) || exit "$signal_status"
-    (( owned )) || die "launch failed for FFX instance $N"
     slot_status "$slug" || die "could not verify new FFX instance $N ($slug)"
 
     state=$(initial_state) || exit 1
@@ -362,16 +387,43 @@ resize)
         X xdotool windowsize --sync "$WIN" "$width" "$height" || die "resize failed: $sz"
         sleep 0.6; shot "resize-$width-first"; sleep 4; shot "resize-$width-settled"
     done
-    cp -- "$LOG_DIR/Xertrov.Widerscreen.WiderscreenModule.log" "$O/resize-widerscreen.log"
-    grep -h 'commit_window_size' "$O/resize-widerscreen.log" | sed -E 's/.*\): //' || die 'no Widerscreen resize commits in the pinned log'
+    cp -- "$LOG_DIR/Xertrov.Widerscreen.WiderscreenModule.log" "$O/resize-widerscreen.log" ||
+        die "missing Widerscreen log in $LOG_DIR"
+    # Each asked size must be committed in order, client and back buffer both at that size; any failed commit fails.
+    python3 -I - "$O/resize-widerscreen.log" 5120x1440 1080x1440 1920x1080 <<'RESIZE' || exit 1
+import re, sys
+from pathlib import Path
+log, *wanted = sys.argv[1:]
+lines = Path(log).read_text(errors="replace").splitlines()
+errors = [l for l in lines if "commit_window_size" in l and "resize: asked for" in l]
+if errors:
+    sys.exit("proof-run: Widerscreen could not commit a size: " + errors[0][-160:])
+done = [(m[1], m[2]) for l in lines if "commit_window_size" in l
+        if (m := re.search(r"resize frame \d+: client (\d+x\d+), back buffer (\d+x\d+)", l))]
+i = 0
+for client, back in done:
+    if i < len(wanted) and client == wanted[i]:
+        if back != client:
+            sys.exit(f"proof-run: Widerscreen committed client {client} with back buffer {back}")
+        i += 1
+if i < len(wanted):
+    sys.exit(f"proof-run: Widerscreen never committed {wanted[i]} (after {wanted[:i]}); commits seen: {done}")
+for client, back in done:
+    print(f"committed client {client}, back buffer {back}")
+RESIZE
     stats resize "$frames" "$faults" 'reclaimed [0-9]+' "$after_post" ;;
 stress)
-    settings 1 0 1; boot 'stress timing'
-    sleep 42; shot stress-field
-    battle; sleep 44; shot stress-battle
+    # Criterion 4's gate (docs/proof.md): the stress scene alone (demo off, the sample unloaded), the readout on for the
+    # GPU line; both stress phases and both callback kinds must be in the log.
+    settings 1 0 1
+    sed '/^xertrov\.draw3d-sample$/d' "$backup/loadorder" > "$ORDER"
+    ! grep -Fxq xertrov.draw3d-sample "$ORDER" || die 'the sample is still in the load order'
+    boot 'stress timing (criterion 4 gate)'
+    sleep 62; shot stress-field
+    battle; sleep 62; shot stress-battle
     stats stress "$frames" "$faults" 'vertices [0-9]+' 'gpu us [^(]*' \
         "stress Line phase: build us$build_values" \
-        "stress Lines\(span\) phase: build us$build_values" ;;
+        "stress Lines\(span\) phase: build us$build_values" "$exclusive" "$inclusive" ;;
 cost)
     settings 0 1 1; boot 'delegation cost (demo + sample)'
     sleep 30; battle; sleep 35
