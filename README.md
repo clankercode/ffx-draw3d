@@ -1,7 +1,137 @@
 # draw3d (`xertrov.draw3d`)
 
-A Fahrenheit mod for FINAL FANTASY X HD Remaster that lets other mods draw in the game's 3D world: lines, shapes,
-markers, labels, text and textured meshes that sit in the scene like the game's own geometry, hidden behind walls
-and under the menus.
+draw3d is a mod for **FINAL FANTASY X HD Remaster** (Steam) that lets other mods draw in the game's 3D world: markers,
+rings, beams, paths, name tags, text, solid and wire shapes, billboards and textured meshes. They sit in the scene
+like the game's own objects: hidden behind walls and characters (or seen dimmed through them), under the game's
+menus and HUD, at the right place at every resolution and aspect ratio. It runs on the
+[Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit) mod framework.
 
-Work in progress. For mod authors, the API reference will be `docs/api.md`.
+draw3d shows nothing by itself. Install it when another mod asks for it (a multiplayer mod's player tags, a route
+or debug view), or turn on its demo scene to see what it can do.
+
+![The demo scene in a temple room at Bevelle: rings under the player, name tags, beams, a marker with a spiral of motes, a wire box and a lit sphere, all placed in the painted room](docs/images/bevelle-demo.jpg)
+
+*draw3d's demo scene in a pre-rendered room at Bevelle. The rings, beams and tags follow the characters and are hidden
+by the scenery in front of them.*
+
+## What it does
+
+- **Drawing that belongs in the scene.** Everything a mod draws is depth-tested against the game's own geometry: a
+  marker behind a pillar is hidden by it, or drawn dimmed through it when the mod asks for x-ray.
+- **Under the game's UI.** World drawings sit under the battle menus, message windows and the Esc menu, and fade
+  with the game's screen fades. A separate overlay layer draws over everything, for debug readouts.
+- **Glued to characters.** Markers and tags can follow the player, party members and enemies. With a frame-rate
+  unlocker they follow the smoothly moving model at 60 fps and above, not the game's 30 Hz ticks.
+- **Everywhere the game draws 3D.** Fields, pre-rendered rooms, battles (summons and Overdrives included) and
+  in-engine story scenes, at any resolution, and together with [Widerscreen](https://github.com/clankercode/ffx-widerscreen)
+  on wide and tall screens.
+- **Light on the game.** A frame of the demo scene (about 50 drawings, 5 000 vertices) is built in under half a
+  millisecond. draw3d hooks no game function on its hot path: it uses the game's own render delegations.
+- **Safe to switch off.** Turn it off in the settings and every drawing disappears at once; mods that use it keep
+  working.
+
+| Markers stay on a running character (60 fps) | Name tags over the scene, an overlay readout over the battle menu |
+|:---:|:---:|
+| ![The player running across the Luca bridge with the cyan ring under the model](docs/images/luca-bridge-running.jpg) | ![A battle on Besaid beach: rings under the party and enemies, enemy beacons, and a green overlay readout drawn over the command window](docs/images/battle-overlay.jpg) |
+
+## Requirements
+
+- **The game.** FINAL FANTASY X HD Remaster on Steam, build 25501027. FFX-2 is not supported.
+- **Fahrenheit 1.0.0-alpha12**, the mod framework draw3d runs on, with the **.NET 10 runtime** (x86) it needs. Other
+  Fahrenheit versions are not tested; draw3d's code also builds against Fahrenheit's upcoming version, checked in CI.
+- **Windows or Linux.** draw3d has only been tested on Linux with Steam Proton (DXVK). It should work on native
+  Windows (Direct3D 11), and reports are welcome.
+
+draw3d needs nothing besides Fahrenheit: its shaders and its text font are built into the DLL.
+
+## Install
+
+1. **Install Fahrenheit.** Download [Fahrenheit v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)
+   and follow its [installation guide](https://github.com/fahrenheit-crew/fahrenheit/blob/main/docs/guides/guide-install.md).
+2. **Add draw3d.** The release zip `xertrov.draw3d-<version>.zip` holds one folder, `xertrov.draw3d`. Copy that
+   folder into the `mods` folder of your Fahrenheit installation, so that you end up with
+   `mods/xertrov.draw3d/xertrov.draw3d.dll`.
+3. **Add it to the load order.** Open `mods/loadorder` in a text editor and add a line `xertrov.draw3d` above every
+   mod that uses it (see [Load order](#load-order)).
+4. **Start the game** through Fahrenheit. To see draw3d at work without another mod, turn on its demo scene (below).
+
+To build it yourself instead, install the .NET 10 SDK, run `dotnet build Xertrov.Draw3D.slnx -c Release` in a copy
+of this repository, and copy `artifacts/deploy/rel/mods/xertrov.draw3d` into `mods`.
+
+## Settings
+
+Press **F7** during play to open Fahrenheit's mod settings, then pick draw3d. The code after each name is the
+setting's id.
+
+| Setting | What it does | Default | Applies |
+|---|---|---|---|
+| **Enabled** `enabled` | Off: draw3d draws nothing. Mods that use it keep working, but their drawings are not shown. | On | At once |
+| **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, and one line per mod with its drawing time. | Off | At once |
+| **Vertex limit per frame** `limits.max_vertices` | The most vertices all mods together may draw in one frame (4 per line or text character, 3 per triangle). Beyond it, further drawings are skipped for that frame and counted in the readout. | 262 144 | Restart |
+| **Demo scene (dev)** `dev.demo` | One of each kind of drawing around the player, for testing and screenshots. | Off | Restart |
+
+Fahrenheit saves the settings in `config/global/xertrov.draw3d/Xertrov.Draw3D.Draw3DModule.json` inside its
+installation folder.
+
+![draw3d's debug readout: status, counts and one line per mod](docs/images/debug-readout.png)
+
+## Load order
+
+draw3d works with any load order, but list it **above** the mods that use it in `mods/loadorder`, so it is loaded
+when they look for it. With Widerscreen, either order works: draw3d hooks nothing Widerscreen hooks, and its
+drawings follow Widerscreen's wider or taller view by themselves.
+
+```text
+xertrov.widerscreen
+xertrov.draw3d
+your.mod.using.draw3d
+```
+
+## Known limits
+
+- **No drawing in full-screen menus, movies and loading screens.** There is no 3D scene there for a drawing to
+  belong to.
+- **Text and labels are drawn with the world for now,** so motion blur and depth of field can soften them. A layer
+  after the game's post-processing (crisp text under the HUD) is planned.
+- **One far camera at Luca's stadium gate** hides drawings that stand out against the sea above the wall (seen once
+  in four loads of one save). It is being looked into.
+- **Textures and meshes** are being finished; until then, a mod that loads one gets an error it can handle.
+
+### Not tested yet
+
+- Native Windows.
+- Multisampling (MSAA) set above off in the game's settings.
+
+## Reporting a bug
+
+Please include your setup (resolution, screen mode, Windows or Linux with your Proton version), the mods you use
+with draw3d and your `mods/loadorder`, and the log: Fahrenheit writes a new folder into its `logs` folder each time
+the game starts; attach `Xertrov.Draw3D.Draw3DModule.log` from the newest one (its first line has the draw3d
+version), and `core.log` too if the game crashed. A screenshot with the debug readout on helps.
+
+## For mod authors
+
+draw3d's public API is `Xertrov.Draw3D.Api`: reference the DLL compile-only, register a frame source, and draw. A
+marker on the player is three lines:
+
+```csharp
+_context = d3.CreateContext("my.mod", mod_context.Paths.ModDir.FullName);
+_context.AddFrameSource(f => f.Marker(Anchor.Player(), new MarkerStyle { Color = Color4.Cyan }));
+```
+
+The reference is [docs/api.md](docs/api.md). Every example in it comes from the sample mod in
+[samples/](samples/Xertrov.Draw3D.Sample), which uses only the public API and still runs when draw3d is not installed.
+The API follows semantic versioning: within 1.x it only grows, and a snapshot test keeps it that way.
+
+## Licence
+
+draw3d's own code is released into the public domain under [the Unlicense](LICENSE). The built-in font is DejaVu Sans
+Bold (Bitstream Vera licence, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). Fahrenheit has its own licence:
+the [GNU Lesser General Public License, version 3.0 or later](https://github.com/fahrenheit-crew/fahrenheit/blob/main/COPYING.LESSER).
+
+## Credits
+
+draw3d is made by XertroV and built on [Fahrenheit](https://github.com/fahrenheit-crew/fahrenheit), © 2023–2026 The
+Fahrenheit contributors.
+
+draw3d is a fan-made mod and is not affiliated with Square Enix.
