@@ -106,7 +106,6 @@ your.mod.using.draw3d
   after the game's post-processing (crisp text under the HUD) is planned.
 - **One far camera at Luca's stadium gate** hides drawings that stand out against the sea above the wall (seen once
   in four loads of one save). It is being looked into.
-- **Textures and meshes** are being finished; until then, a mod that loads one gets an error it can handle.
 
 ### Not tested yet
 
