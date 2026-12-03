@@ -84,6 +84,11 @@ internal sealed unsafe partial class Backend {
     }
 
     private void ReadTimings() {
+        try { ReadTimingSlots(); }
+        finally { _timing.Publish(); }   // the stats line (main thread) reads one coherent copy
+    }
+
+    private void ReadTimingSlots() {
         Span<int> slots = stackalloc int[GpuTimingRing.SLOTS];
         Span<ulong> ticks = stackalloc ulong[GpuTimingRing.PASSES];
         int n = _timing.Pending(slots);

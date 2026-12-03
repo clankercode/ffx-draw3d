@@ -72,9 +72,10 @@ public sealed unsafe partial class Draw3DModule {
     /// <summary>The stats line's GPU part (main thread; the numbers are a render-thread snapshot, fine for a log).</summary>
     private string gpu_stats() {
         if (!_hud_on) { return ""; }
-        GpuTimingRing t = _backend.Timing;
+        GpuTimingSnapshot t = _backend.Timing.Published();   // one coherent copy from the render thread
         if (t.Read == 0) { return _backend.TimingOff is string off ? $", gpu off ({off})" : $", gpu no results yet (dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed})"; }
-        return $", gpu us world {Us(t.Microseconds(GpuPass.World))} late {Us(t.Microseconds(GpuPass.Late))} after post "
-               + $"{Us(t.Microseconds(GpuPass.AfterPost))} overlay {Us(t.Microseconds(GpuPass.Overlay))} (read {t.Read}, dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed}, reversed {t.Reversed})";
+        return $", gpu us world {Us(t.World)} late {Us(t.Late)} after post {Us(t.AfterPost)} overlay {Us(t.Overlay)} "
+               + $"(read {t.Read}, dropped {t.Dropped}, disjoint {t.Disjoint}, failed {t.Failed}, reversed {t.Reversed})";
     }
+
 }

@@ -3,6 +3,14 @@ namespace Xertrov.Draw3D.Render;
 /// <summary>The passes the debug readout times on the GPU (design 10 "Cost"; plan task 18).</summary>
 internal enum GpuPass { World, Late, AfterPost, Overlay }
 
+/// <summary>A coherent copy of <see cref="GpuTimingRing"/>'s results for another thread (the main thread's stats line):
+///     the render thread publishes it after each read, under a lock both sides hold for a copy of a few fields; no
+///     allocation.</summary>
+internal struct GpuTimingSnapshot {
+    public double World, Late, AfterPost, Overlay;
+    public long Read, Dropped, Disjoint, Failed, Reversed;
+}
+
 /// <summary>Which slot of a small ring of GPU queries each frame uses, and the per-pass results (render thread only;
 ///     pure so the bookkeeping is testable). A frame begins a slot (its disjoint query), each pass writes a begin and
 ///     an end timestamp into it, and a later frame reads the slot back without waiting: results are a few frames old,
@@ -38,6 +46,24 @@ internal sealed class GpuTimingRing {
     /// <summary>The ticks value a reader passes to <see cref="Complete"/> for a pass whose end timestamp is before its
     ///     begin.</summary>
     public const ulong REVERSED = ulong.MaxValue;
+
+    private readonly object _publish = new();
+    private GpuTimingSnapshot _published;
+
+    /// <summary>Render thread: copies the current results for <see cref="Published"/>.</summary>
+    public void Publish() {
+        lock (_publish) {
+            _published = new GpuTimingSnapshot {
+                World = _us[0], Late = _us[1], AfterPost = _us[2], Overlay = _us[3],
+                Read = Read, Dropped = Dropped, Disjoint = Disjoint, Failed = Failed, Reversed = Reversed,
+            };
+        }
+    }
+
+    /// <summary>Any thread: the results as of the last <see cref="Publish"/>, all from the same read.</summary>
+    public GpuTimingSnapshot Published() {
+        lock (_publish) { return _published; }
+    }
 
     /// <summary>The GPU time of <paramref name="pass"/> in the last slot read, in microseconds; NaN when that slot did
     ///     not run the pass (it stopped, e.g. AfterPost after the MSAA give-up) or its timestamps were reversed.</summary>

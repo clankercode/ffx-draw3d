@@ -28,11 +28,15 @@ internal sealed class SnapshotCamera(CameraSnapshot s, ScreenRect output, long s
     /// <summary>What <c>IDraw3D.Camera</c> hands a reader at <paramref name="now"/>: this camera while current, else
     ///     the same one with only <see cref="IsValid"/> false, so <see cref="OutputRect"/>, <see cref="TargetSize"/>,
     ///     <see cref="Kind"/> and <see cref="CutIndex"/> keep their last values (a menu panel sized from OutputRect
-    ///     must not collapse, and CutIndex must not drop to 0). Built once per camera: any thread, no allocation per
-    ///     read (two threads racing build two equal immutable copies, which is harmless).</summary>
+    ///     must not collapse, and CutIndex must not drop to 0). Built once per camera and published with a
+    ///     compare-exchange, so every reader on any thread gets the same instance; no allocation per read (readers that
+    ///     race on the first stale read may each build a copy, and all but one are dropped).</summary>
     public SnapshotCamera ForReader(long now) {
         if (Current(stamp, now) || !s.IsValid) { return this; }
-        return _stale ??= new SnapshotCamera(s with { IsValid = false }, output, stamp);
+        SnapshotCamera? stale = Volatile.Read(ref _stale);
+        if (stale != null) { return stale; }
+        stale = new SnapshotCamera(s with { IsValid = false }, output, stamp);
+        return Interlocked.CompareExchange(ref _stale, stale, null) ?? stale;
     }
 
     public CameraSnapshot Snapshot => s;

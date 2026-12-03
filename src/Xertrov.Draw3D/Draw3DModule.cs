@@ -50,6 +50,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
     private int _last_items, _last_vertices;
     private double _last_stats_s;
+    private bool _collecting;   // main thread: costs are collected for the stats line (demo or readout on)
     private readonly CostWindow _build_costs = new();   // build µs per kind since the last stats line
     private bool _stress_on;                             // dev.stress is on (set at load, like the scene itself)
     private volatile bool _render_broken;
@@ -174,12 +175,14 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         if (self == null || data == null || *data != MAGIC) { return; }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         self._frame_build_us = 0;
+        bool faulted = false;
         try { self.frame(); }
-        catch (Exception e) { self.delegation_fault(e); }
-        // design criterion 4: the callback's own cost (camera, anchors, queueing, packet bookkeeping), the consumers'
-        // frame build excluded; logged as "delegation us p50/mean/max" while a stats line is written
-        if (self._demo != null || self._hud_on) {
-            self._build_costs.Add(CostWindow.DELEGATION, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds - self._frame_build_us);
+        catch (Exception e) { faulted = true; self.delegation_fault(e); }
+        // design criterion 4: the whole callback (inclusive: the time the game's delegation mutex is held) and the
+        // callback less the frame build (exclusive: camera, anchors, queueing, packet bookkeeping), while a stats line is
+        // written. A callback a fault escaped is counted apart, not timed (its time is the fault's handling).
+        if (self._collecting) {
+            self._build_costs.Callback(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMicroseconds, self._frame_build_us, faulted);
         }
     }
 
@@ -240,13 +243,13 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         p.Update = f;
         _builder.Timing = _hud_on;
         long tb = System.Diagnostics.Stopwatch.GetTimestamp();
-        _builder.Build(p, cam, info);
-        _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
-        _frame_build_us = _build_us;
-        // only while a stats line is written (log_stats' condition): the first line after F7 covers its window, not the session
-        if (_demo != null || _hud_on) {
-            _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us);
+        try { _builder.Build(p, cam, info); }
+        finally {
+            // in a finally so a build that throws still leaves the callback's exclusive time without it
+            _build_us = System.Diagnostics.Stopwatch.GetElapsedTime(tb).TotalMicroseconds;
+            _frame_build_us = _build_us;
         }
+        if (_collecting) { _build_costs.Add(_stress_on ? CostWindow.StressKind(info.TimeMs) : CostWindow.BUILD, _build_us); }
         _built++;
         _last_items = p.ItemCount;
         _last_vertices = p.TotalVertices;
@@ -300,10 +303,15 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         late_candidate(p);
     }
 
-    /// <summary>A stats line every 10 s while the demo or the debug readout is on (main thread).</summary>
+    /// <summary>A stats line every 10 s while the demo or the debug readout is on (main thread). Costs are collected only
+    ///     then (<see cref="_collecting"/>); when collection starts again (F7), the window starts afresh, so its first line
+    ///     covers its own 10 s and not what was collected before it stopped.</summary>
     private void log_stats() {
-        if (_demo == null && _settings?.debug_hud.get() != true) { return; }
+        bool on = _demo != null || _settings?.debug_hud.get() == true;
         double now = _clock.Elapsed.TotalSeconds;
+        if (on && !_collecting) { _build_costs.Reset(); _last_stats_s = now; }
+        _collecting = on;
+        if (!on) { return; }
         if (now - _last_stats_s < 10) { return; }
         _last_stats_s = now;
         _logger.Info($"stats: frames {_frame}, built {_built}, queued {_queued}, rendered {_rendered}, empty {_empty}, no camera {_no_camera}, "

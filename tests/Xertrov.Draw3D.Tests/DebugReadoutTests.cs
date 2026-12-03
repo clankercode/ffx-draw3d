@@ -167,9 +167,12 @@ public class DebugReadoutTests {
             return a;
         }
         SavedState a = Base();
+        var inline = new List<string>();
         foreach (var f in typeof(SavedState).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)) {
-            if (f.FieldType == typeof(SavedState.Viewports) || f.FieldType == typeof(SavedState.Rects)
-                || f.FieldType == typeof(SavedState.Floats4)) { continue; }   // word by word below
+            if (f.FieldType.IsDefined(typeof(System.Runtime.CompilerServices.InlineArrayAttribute), false)) {
+                inline.Add(f.Name);   // word by word below
+                continue;
+            }
             object box = Base();
             if (f.FieldType.IsPointer) { f.SetValue(box, System.Reflection.Pointer.Box((void*)0x1234, f.FieldType)); }
             else if (f.FieldType == typeof(uint)) { f.SetValue(box, (uint)f.GetValue(box)! ^ 0x5Au); }
@@ -182,6 +185,8 @@ public class DebugReadoutTests {
             ("Scissor", (int)((byte*)&a.Scissor - (byte*)&a), sizeof(SavedState.Rects)),
             ("BlendFactor", (int)((byte*)&a.BlendFactor - (byte*)&a), sizeof(SavedState.Floats4)),
         ];
+        // every inline-array field is one of the word-by-word cases (a new one fails here until it is listed)
+        Assert.Equal(arrays.Select(x => x.name).Order(), inline.Order());
         foreach ((string name, int offset, int size) in arrays) {
             for (int k = 0; k < size; k += 4) {
                 SavedState b = Base();
