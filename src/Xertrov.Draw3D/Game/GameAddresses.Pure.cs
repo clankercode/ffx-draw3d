@@ -23,8 +23,13 @@ internal static class GameAddresses {
     public const nint G_BTL_STATUS = 0xD2A8E0;
     /// <summary>0x01300788 u32 <c>g_PlayerActor</c> (<c>Sg_GetPlayer</c> 0x0082d860 returns it) (V).</summary>
     public const nint G_PLAYER_ACTOR = 0xF00788;
-    /// <summary>0x01fc44e4 Actor* field actor array (Fahrenheit <c>Globals.actors</c>), 0x880 bytes each (source).</summary>
-    public const nint G_ACTORS = 0x1BC44E4;
+    /// <summary>0x023c44e4 Actor* <c>g_ChrArray</c>, the one character array (field actors, spawned actors and battle
+    ///     actors), 0x880 bytes each (Fahrenheit <c>Globals.actors</c> offset 0x1FC44E4; fps-unlock Game.cs) (source).</summary>
+    public const nint G_ACTORS = 0x1FC44E4;
+    /// <summary>0x023c44e0 i32 <c>g_ChrCount</c>: the array's slot count (fps-unlock Game.cs) (source).</summary>
+    public const nint G_ACTOR_COUNT = 0x1FC44E0;
+    /// <summary>Upper bound on <see cref="G_ACTOR_COUNT"/> before it is trusted (rooms have up to a few dozen).</summary>
+    public const int ACTOR_COUNT_MAX = 1024;
     public const int ACTOR_SIZE = 0x880, ACTOR_POS = 0x0C;
     /// <summary>0x011334d4 Chr* battle actors (<c>g_BtlChrTop</c>, Fahrenheit <c>player_characters</c>): 31 × 0xF90;
     ///     party/aeons 0..0x13, enemies 0x14..0x1B; <c>in_battle</c> +0xDC8; <c>Chr.actor</c> +0 (V static,

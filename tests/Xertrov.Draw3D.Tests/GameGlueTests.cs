@@ -129,4 +129,23 @@ public unsafe class GameGlueTests {
     }
 
     private static SceneKind Targets_Kind(byte s3d, sbyte btl) => SceneKinds.From(s3d, btl);
+
+    [Fact]
+    public void addresses_match_their_sources_as_offsets() {
+        // Fahrenheit offsets are VA - 0x400000. G_ACTORS once subtracted the base twice (0x1BC44E4): Anchor.Actor read
+        // the wrong memory. Pinned against the VAs in the research notes and Fahrenheit alpha12 gstate.cs.
+        const long BASE = 0x400000;
+        Assert.Equal(0x023C44E4, GameAddresses.G_ACTORS + BASE);         // g_ChrArray; Fahrenheit Globals.actors 0x1FC44E4
+        Assert.Equal(0x023C44E0, GameAddresses.G_ACTOR_COUNT + BASE);    // g_ChrCount (fps-unlock Game.cs)
+        Assert.Equal(0x011334D4, GameAddresses.G_BTL_CHR_TOP + BASE);    // Fahrenheit Btl.player_characters 0xD334D4
+        Assert.Equal(0x01300788, GameAddresses.G_PLAYER_ACTOR + BASE);
+        Assert.Equal(0x0112A8E0, GameAddresses.G_BTL_STATUS + BASE);
+        Assert.Equal(0x00CCB9D8, GameAddresses.G_PHYRE_SCENE + BASE);
+        Assert.Equal(0x00CCB9C0, GameAddresses.G_SCENE_3D + BASE);
+        Assert.Equal(0x006429F0, GameAddresses.REGISTER_DELEGATION + BASE);
+        Assert.Equal(0x00CCCA98, GameAddresses.G_DELEGATION_HELPER + BASE);
+        Assert.Equal(0x00CCCAA0, GameAddresses.G_DELEGATION_MUTEX + BASE);
+        Assert.Equal(0x005B5880, GameAddresses.QUEUE_CALLBACK + BASE);
+        Assert.Equal(0x00C34154, GameAddresses.G_OUTPUT_ASPECT + BASE);
+    }
 }

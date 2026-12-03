@@ -177,10 +177,15 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         var tables = new ActorTables(
             PlayerActor: _mem.Pointer(b + GameAddresses.G_PLAYER_ACTOR),
             FieldActors: _mem.Pointer(b + GameAddresses.G_ACTORS),
-            FieldActorCount: 128,
+            FieldActorCount: ActorCount(b),
             BattleChrs: _mem.Pointer(b + GameAddresses.G_BTL_CHR_TOP),
             InBattle: btl is 1 or 2);
         AnchorResolver.Resolve(_mem, tables, p.Anchors.AsSpan(0, p.AnchorCount), p.AnchorPositions);
+    }
+
+    private static int ActorCount(nint b) {
+        int n = *(int*)(b + GameAddresses.G_ACTOR_COUNT);
+        return n is > 0 and <= GameAddresses.ACTOR_COUNT_MAX ? n : 0;
     }
 
     private void queue(nint renderer, FramePacket p, long f) {

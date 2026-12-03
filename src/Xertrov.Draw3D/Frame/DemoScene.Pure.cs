@@ -7,6 +7,8 @@ namespace Xertrov.Draw3D.Frame;
 ///     (design 10). Everything sits in an anchor scope on the player, so it follows the model; distances are game
 ///     units (Tidus is about 18 units tall, measured on screen at Luca; y is down).</summary>
 internal static class DemoScene {
+    private static readonly string[] ENEMY_NAMES = ["enemy 0", "enemy 1", "enemy 2", "enemy 3", "enemy 4", "enemy 5", "enemy 6", "enemy 7"];
+
     public static void Draw(IDraw3DFrame f) {
         Vector3 up = Api.Draw3D.Up;
         f.PushAnchor(Anchor.Player());
@@ -37,5 +39,15 @@ internal static class DemoScene {
         f.Arrow(new Vector3(0, -1, 0), new Vector3(0, -1, 22), 6, DrawStyle.Of(Color4.Red, 3));
 
         f.PopAnchor();
+
+        // battle: a ring and a label on every enemy slot and party slots 1-2 (absent slots draw nothing)
+        if (f.Camera.Kind == SceneKind.Battle) {
+            for (int i = 0; i < 8; i++) {
+                Anchor e = Anchor.Enemy(i, Vector3.Zero);
+                f.Ring(e, 12, DrawStyle.Of(Color4.Red, 3));
+                f.Label(e.Plus(up * 30), ENEMY_NAMES[i], new LabelStyle { Text = new TextStyle { Color = Color4.Red, Depth = DepthMode.XRay } });
+            }
+            for (int i = 1; i < 3; i++) { f.Ring(Anchor.PartyMember(i, Vector3.Zero), 10, DrawStyle.Of(Color4.Green, 3)); }
+        }
     }
 }
