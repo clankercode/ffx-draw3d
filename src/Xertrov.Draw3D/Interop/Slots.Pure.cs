@@ -5,9 +5,11 @@ namespace Xertrov.Draw3D.Interop;
 ///     every number next to its method name, so a review can diff them against the headers.</summary>
 internal static class Slots {
     // IUnknown
+    public const int QueryInterface = 0, AddRef = 1, Release = 2;
+
+    // WIC (wincodec.h): IWICImagingFactory, IWICBitmapDecoder, IWICBitmapSource, IWICFormatConverter
     public const int WicDecoderFromFilename = 3, WicFormatConverter = 10, WicFrame = 13,
         WicSize = 3, WicCopyPixels = 7, WicConvertInitialize = 8;
-    public const int QueryInterface = 0, AddRef = 1, Release = 2;
 
     // ID3D11DeviceChild
     public const int GetDevice = 3;

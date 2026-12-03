@@ -46,6 +46,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
     private double _last_frame_s;
     private float _output_aspect;   // main thread: G_OUTPUT_ASPECT read with the last camera
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _loader_log = new();   // resource loader -> PostUpdate
     private long _registered, _queue_failures, _faults, _render_faults, _rendered, _built, _queued, _empty, _no_camera;
     private int _last_items, _last_vertices;
     private double _last_stats_s;
@@ -83,7 +84,8 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
         _enabled = _settings?.enabled.get() ?? true;
         _builder.Log = msg => _logger.Warning(msg);
-        _builder.Resources = _resources = new ResourceCache(_builder.Log);
+        // the loader thread never writes the log itself (FhLogger has no lock): its lines wait for the next PostUpdate
+        _builder.Resources = _resources = new ResourceCache(msg => _loader_log.Enqueue(msg));
         _resources.SetEnabled(_enabled);
         _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
         var jit_clock = System.Diagnostics.Stopwatch.StartNew();
@@ -114,6 +116,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
 
     // ---- main thread: game updates ----
     private void on_post_update() {
+        while (_loader_log.TryDequeue(out string? line)) { _logger.Warning(line); }
         _ticks++;
         apply_enabled(_settings?.enabled.get() ?? true);
         _hud_on = _settings?.debug_hud.get() == true;

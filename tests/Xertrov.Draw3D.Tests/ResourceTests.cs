@@ -71,6 +71,37 @@ public sealed class ResourceTests {
     }
 
     [Fact]
+    public void marker_with_a_loading_icon_draws_the_diamond() {
+        // texture review N1/F2: a marker whose icon is not ready keeps its head (the default diamond)
+        var packet = new FramePacket();
+        var recorder = new Recorder();
+        using var loading = new TextureHandle(default);
+        recorder.Begin(packet, Recorder.NullCamera.Instance, default, RecorderLimits.Default, ResourceIds.Shared, 0);
+        recorder.Marker(Vector3.Zero, default(MarkerStyle));
+        int plain = packet.ItemCount;
+        packet.Reset();
+        recorder.Begin(packet, Recorder.NullCamera.Instance, default, RecorderLimits.Default, ResourceIds.Shared, 0);
+        recorder.Marker(Vector3.Zero, new MarkerStyle { Icon = loading });
+        Assert.Equal(plain, packet.ItemCount);
+        Assert.All(packet.Items.AsSpan(0, packet.ItemCount).ToArray(), it => Assert.Equal(-1, it.Texture));
+        packet.Reset();
+    }
+
+    [Fact]
+    public void a_loading_mesh_is_skipped_without_counting_rejected() {
+        // texture review N2/F2: a mesh that is still loading is not bad input
+        var packet = new FramePacket();
+        var recorder = new Recorder();
+        using var loading = new MeshHandle(MeshTopology.Triangles);
+        recorder.Begin(packet, Recorder.NullCamera.Instance, default, RecorderLimits.Default, ResourceIds.Shared, 0);
+        recorder.Mesh(loading, Matrix4x4.Identity, default);
+        recorder.WireMesh(loading, Matrix4x4.Identity, default);
+        Assert.Equal(0, packet.ItemCount);
+        Assert.Equal(0, packet.Rejected);
+        packet.Reset();
+    }
+
+    [Fact]
     public void mesh_defaults_flat_normals_white_zero_uv() {
         var data = new MeshData {
             Positions = new Vector3[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ },

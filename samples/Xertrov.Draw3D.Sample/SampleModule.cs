@@ -5,7 +5,9 @@
 // While draw3d is loaded it:
 //   - draws a marker with a label on the player and a retained ring under them (sample.marker),
 //   - in battle, puts an x-ray beacon and a ring on every enemy (sample.enemies),
-//   - shows one ImGui line with draw3d's status and where the player is on screen (sample.readout).
+//   - shows one ImGui line with draw3d's status and where the player is on screen (sample.readout),
+//   - outside battle, draws a texture made in memory on a billboard and an icon, and a turning textured pyramid
+//     mesh (sample.textures).
 // Without draw3d it shows only the readout line ("draw3d absent") and logs one line.
 //
 // The reference to draw3d is compile-only. This file names no draw3d type: init and render_imgui run without
@@ -26,8 +28,9 @@ public sealed partial class SampleModule : FhModule {
         public readonly FhSettingToggle marker = new("sample.marker", true);
         public readonly FhSettingToggle enemies = new("sample.enemies", true);
         public readonly FhSettingToggle readout = new("sample.readout", true);
+        public readonly FhSettingToggle textures = new("sample.textures", true);
 
-        protected override IEnumerable<FhSetting> get() => [marker, enemies, readout];
+        protected override IEnumerable<FhSetting> get() => [marker, enemies, readout, textures];
     }
 
     private readonly SampleSettings? _settings;

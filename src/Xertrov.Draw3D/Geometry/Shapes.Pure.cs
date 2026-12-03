@@ -254,20 +254,23 @@ internal static class Shapes {
             for (int j = 0; j < lon; j++) {
                 Vector3 a = Dir(cs0, ring[j]), b = Dir(cs1, ring[j]), d = Dir(cs0, ring[j + 1]), e = Dir(cs1, ring[j + 1]);
                 // (b-a)x(e-a) points out for this parametrisation (checked by the winding test)
-                if (i > 0) { SmoothTri(sink, c, r, a, d, b, j, i, lon, lat); }
-                if (i < lat - 1) { SmoothTri(sink, c, r, b, d, e, j, i, lon, lat); }
+                // per-corner texture coordinates: u around (phi), v from the top pole (theta)
+                Vector2 ua = new((float)j / lon, (float)i / lat), ub = new((float)j / lon, (float)(i + 1) / lat);
+                Vector2 ud = new((float)(j + 1) / lon, (float)i / lat), ue = new((float)(j + 1) / lon, (float)(i + 1) / lat);
+                if (i > 0) { SmoothTri(sink, c, r, a, d, b, ua, ud, ub); }
+                if (i < lat - 1) { SmoothTri(sink, c, r, b, d, e, ub, ud, ue); }
             }
         }
         // theta and phi as (cos, sin)
         static Vector3 Dir(Vector2 theta, Vector2 phi) => new(theta.Y * phi.X, -theta.X, theta.Y * phi.Y);
     }
 
-    private static void SmoothTri(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d, int j, int i, int lon, int lat) {
+    private static void SmoothTri(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d, Vector2 ua, Vector2 ub, Vector2 ud) {
         Vector3 pa = c + a * r, pb = c + b * r, pd = c + d * r;
-        if (Vector3.Dot(Vector3.Cross(pb - pa, pd - pa), a + b + d) < 0) { (b, d) = (d, b); (pb, pd) = (pd, pb); }
-        sink.Vertex(pa, a, new((float)j / lon, (float)i / lat));
-        sink.Vertex(pb, b, new((float)j / lon, (float)i / lat));
-        sink.Vertex(pd, d, new((float)j / lon, (float)i / lat));
+        if (Vector3.Dot(Vector3.Cross(pb - pa, pd - pa), a + b + d) < 0) { (b, d) = (d, b); (pb, pd) = (pd, pb); (ub, ud) = (ud, ub); }
+        sink.Vertex(pa, a, ua);
+        sink.Vertex(pb, b, ub);
+        sink.Vertex(pd, d, ud);
     }
 
     /// <summary>A flat disc (both faces drawn when culling is off; the front faces along <paramref name="normal"/>).</summary>
@@ -344,37 +347,44 @@ internal static class Shapes {
         Basis(n, out Vector3 u, out Vector3 v);
         int s = Segments(r), rings = Math.Max(3, s / 4);
         ReadOnlySpan<Vector2> ring = Ring(s);
+        // texture coordinates: u around the axis, v along the whole capsule from b's tip (0) to a's tip (1)
+        float total = len + 2 * r, vb = r / total, va = (r + len) / total;
         // side
         if (len > 0) {
             for (int i = 0; i < s; i++) {
                 Vector3 d0 = u * ring[i].X + v * ring[i].Y, d1 = u * ring[i + 1].X + v * ring[i + 1].Y;
                 Vector3 b0 = a + d0 * r, b1 = a + d1 * r, t0 = b + d0 * r, t1 = b + d1 * r;
-                sink.Vertex(b0, d0, Vector2.Zero); sink.Vertex(b1, d1, Vector2.Zero); sink.Vertex(t0, d0, Vector2.Zero);
-                sink.Vertex(b1, d1, Vector2.Zero); sink.Vertex(t1, d1, Vector2.Zero); sink.Vertex(t0, d0, Vector2.Zero);
+                float u0 = (float)i / s, u1 = (float)(i + 1) / s;
+                sink.Vertex(b0, d0, new(u0, va)); sink.Vertex(b1, d1, new(u1, va)); sink.Vertex(t0, d0, new(u0, vb));
+                sink.Vertex(b1, d1, new(u1, va)); sink.Vertex(t1, d1, new(u1, vb)); sink.Vertex(t0, d0, new(u0, vb));
             }
         }
-        Hemisphere(sink, b, r, n, u, v, s, rings);
-        Hemisphere(sink, a, r, -n, u, -v, s, rings);
+        Hemisphere(sink, b, r, n, u, v, s, rings, vb, 0f);
+        Hemisphere(sink, a, r, -n, u, -v, s, rings, va, 1f);
     }
 
-    private static void Hemisphere(ITriSink sink, Vector3 c, float r, Vector3 n, Vector3 u, Vector3 v, int s, int rings) {
+    /// <summary>A hemisphere around <paramref name="n"/>; texture v runs from <paramref name="vRim"/> at the rim to
+    ///     <paramref name="vTip"/> at the tip (so a capsule's caps continue its side), u around the axis.</summary>
+    private static void Hemisphere(ITriSink sink, Vector3 c, float r, Vector3 n, Vector3 u, Vector3 v, int s, int rings, float vRim, float vTip) {
         ReadOnlySpan<Vector2> ring = Ring(s);   // (cos, sin) of the azimuth Tau * i / s
         for (int k = 0; k < rings; k++) {
             float e0 = MathF.PI / 2 * k / rings, e1 = MathF.PI / 2 * (k + 1) / rings;
             Vector2 ce0 = new(MathF.Cos(e0), MathF.Sin(e0)), ce1 = new(MathF.Cos(e1), MathF.Sin(e1));
+            float v0 = vRim + (vTip - vRim) * k / rings, v1 = vRim + (vTip - vRim) * (k + 1) / rings;
             for (int i = 0; i < s; i++) {
                 Vector3 p00 = D(ce0, ring[i]), p01 = D(ce0, ring[i + 1]), p10 = D(ce1, ring[i]), p11 = D(ce1, ring[i + 1]);
-                Out(sink, c, r, p00, p10, p01);
-                if (k < rings - 1) { Out(sink, c, r, p01, p10, p11); }
+                float u0 = (float)i / s, u1 = (float)(i + 1) / s;
+                Out(sink, c, r, p00, p10, p01, new(u0, v0), new(u0, v1), new(u1, v0));
+                if (k < rings - 1) { Out(sink, c, r, p01, p10, p11, new(u1, v0), new(u0, v1), new(u1, v1)); }
             }
         }
         // elevation and azimuth as (cos, sin)
         Vector3 D(Vector2 elev, Vector2 az) => (u * az.X + v * az.Y) * elev.X + n * elev.Y;
     }
 
-    private static void Out(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d) {
+    private static void Out(ITriSink sink, Vector3 c, float r, Vector3 a, Vector3 b, Vector3 d, Vector2 ua, Vector2 ub, Vector2 ud) {
         Vector3 pa = c + a * r, pb = c + b * r, pd = c + d * r;
-        if (Vector3.Dot(Vector3.Cross(pb - pa, pd - pa), a + b + d) < 0) { (b, d) = (d, b); (pb, pd) = (pd, pb); }
-        sink.Vertex(pa, a, Vector2.Zero); sink.Vertex(pb, b, Vector2.Zero); sink.Vertex(pd, d, Vector2.Zero);
+        if (Vector3.Dot(Vector3.Cross(pb - pa, pd - pa), a + b + d) < 0) { (b, d) = (d, b); (pb, pd) = (pd, pb); (ub, ud) = (ud, ub); }
+        sink.Vertex(pa, a, ua); sink.Vertex(pb, b, ub); sink.Vertex(pd, d, ud);
     }
 }

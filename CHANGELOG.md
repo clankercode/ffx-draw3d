@@ -66,3 +66,9 @@ change.
 - Fixed: a retained scene's drawings and a frame source's with the same order swapped places from the second frame
   on (each scene object counted its own drawings from zero); the frame now numbers them all in the order they are
   added.
+- Textured spheres and capsules show their texture: every corner has its own texture coordinates (u around the
+  axis, v from pole to pole or tip to tip); before, a sphere's triangle sampled one texel and a capsule's were all
+  zero.
+- The sample mod shows textures and meshes (`sample.textures`): a texture made in memory on a billboard and an icon,
+  and a turning, lit, textured pyramid from `CreateMesh`; `docs/api.md` section 10 takes its code from there.
+- The resource loader's log lines are written on the game's main thread (the log has no lock).

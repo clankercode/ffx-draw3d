@@ -15,9 +15,58 @@ public class ShapesTests {
 
     private sealed class Tris : ITriSink {
         public readonly List<(Vector3 P, Vector3 N)> V = [];
-        public void Vertex(Vector3 p, Vector3 n, Vector2 uv) => V.Add((p, n));
+        public readonly List<Vector2> Uv = [];
+        public void Vertex(Vector3 p, Vector3 n, Vector2 uv) { V.Add((p, n)); Uv.Add(uv); }
         public IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> Triangles() {
             for (int i = 0; i + 2 < V.Count; i += 3) { yield return (V[i].P, V[i + 1].P, V[i + 2].P); }
+        }
+    }
+
+    [Theory]
+    [InlineData("sphere")]
+    [InlineData("capsule")]
+    public void round_solids_have_texture_coordinates(string shape) {
+        // texture review N3: every sphere triangle shared one UV and the capsule's were all zero, so a texture showed
+        // as flat colour. Now most triangles span an area of the texture, all UVs lie in 0..1, and they cover it.
+        var t = new Tris();
+        var c = new Vector3(0, -10, 0);
+        if (shape == "sphere") { Shapes.Sphere(t, c, 5); } else { Shapes.Capsule(t, c, c + new Vector3(0, -6, 0), 2); }
+        int spanning = 0, triangles = t.Uv.Count / 3;
+        float minU = 1, maxU = 0, minV = 1, maxV = 0;
+        for (int i = 0; i + 2 < t.Uv.Count; i += 3) {
+            Vector2 a = t.Uv[i], b = t.Uv[i + 1], d = t.Uv[i + 2];
+            float area = MathF.Abs((b.X - a.X) * (d.Y - a.Y) - (b.Y - a.Y) * (d.X - a.X));
+            if (area > 1e-6f) { spanning++; }
+            foreach (Vector2 uv in (ReadOnlySpan<Vector2>)[a, b, d]) {
+                Assert.InRange(uv.X, 0f, 1f);
+                Assert.InRange(uv.Y, 0f, 1f);
+                minU = MathF.Min(minU, uv.X); maxU = MathF.Max(maxU, uv.X); minV = MathF.Min(minV, uv.Y); maxV = MathF.Max(maxV, uv.Y);
+            }
+        }
+        Assert.True(spanning > triangles * 9 / 10, $"{shape}: {spanning} of {triangles} triangles span texture area");
+        Assert.Equal(0f, minU, 3); Assert.Equal(1f, maxU, 3); Assert.Equal(0f, minV, 3); Assert.Equal(1f, maxV, 3);
+    }
+
+    [Fact]
+    public void capsule_texture_v_runs_from_tip_to_tip() {
+        // v follows the axis: 0 at b's tip, 1 at a's tip, rising monotonically, and the caps meet the side at the
+        // rims (v = r / (len + 2r) at b's rim, (r + len) / (len + 2r) at a's), so the mapping is continuous
+        var t = new Tris();
+        Vector3 a = Vector3.Zero, b = new(0, -6, 0);
+        Shapes.Capsule(t, a, b, 2);
+        Vector3 dir = Vector3.Normalize(a - b);
+        var points = new List<(float Along, float V)>();
+        for (int i = 0; i < t.V.Count; i++) {
+            float along = Vector3.Dot(t.V[i].P - b, dir);   // -2 at b's tip, 0 and 6 at the rims, 8 at a's tip
+            points.Add((along, t.Uv[i].Y));
+            if (MathF.Abs(along) < 1e-4f) { Assert.Equal(0.2f, t.Uv[i].Y, 3); }
+            if (MathF.Abs(along - 6) < 1e-4f) { Assert.Equal(0.8f, t.Uv[i].Y, 3); }
+        }
+        points.Sort((x, y) => x.Along.CompareTo(y.Along));
+        Assert.Equal(0f, points[0].V, 3);
+        Assert.Equal(1f, points[^1].V, 3);
+        for (int i = 1; i < points.Count; i++) {
+            Assert.True(points[i].V >= points[i - 1].V - 1e-4f, $"v falls at {points[i].Along}");
         }
     }
 

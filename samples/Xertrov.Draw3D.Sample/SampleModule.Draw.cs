@@ -12,6 +12,8 @@ public sealed partial class SampleModule {
     private IDraw3DContext? _ctx;
     private IDraw3DSourceHandle? _source;
     private IDraw3DScene? _scene;
+    private IDraw3DTexture? _checker;
+    private IDraw3DMesh? _pyramid;
     private bool _told_disabled;
 
     /// <summary>Finds draw3d, creates the sample's context and registers its drawing. False when the loaded draw3d is
@@ -31,7 +33,40 @@ public sealed partial class SampleModule {
         _source = _ctx.AddFrameSource(draw_frame);     // called once per rendered frame on the game's main thread
         // docs:context end
         if (_settings?.marker.get() == true) { build_scene(_ctx); }
+        if (_settings?.textures.get() == true) { make_resources(_ctx); }
         return true;
+    }
+
+    private void make_resources(IDraw3DContext ctx) {
+        // docs:texture begin
+        // A texture from pixels in memory (LoadTexture("icons/x.png") loads a file from your mod folder instead).
+        // It loads on draw3d's loader thread: draws that use it start once IsReady, and Error says why it failed.
+        const int N = 64;
+        byte[] rgba = new byte[N * N * 4];
+        for (int y = 0; y < N; y++) {
+            for (int x = 0; x < N; x++) {
+                bool light = ((x / 8) + (y / 8)) % 2 == 0;
+                int i = (y * N + x) * 4;
+                rgba[i] = light ? (byte)255 : (byte)40;
+                rgba[i + 1] = light ? (byte)200 : (byte)90;
+                rgba[i + 2] = light ? (byte)60 : (byte)160;
+                rgba[i + 3] = 255;
+            }
+        }
+        _checker = ctx.CreateTexture(new TextureData { Width = N, Height = N, Rgba8 = rgba });
+        // docs:texture end
+
+        // docs:mesh begin
+        // A mesh: a four-sided pyramid with texture coordinates, in its own space (y down, so the apex is at -1).
+        // Front faces wind so that (b - a) x (c - a) points out of the shape. Without normals draw3d computes flat
+        // ones; indices are optional (here every three positions are a triangle).
+        Vector3 apex = new(0, -1, 0), a = new(-0.5f, 0, -0.5f), b = new(0.5f, 0, -0.5f), c = new(0.5f, 0, 0.5f), d = new(-0.5f, 0, 0.5f);
+        Vector2 top = new(0.5f, 0), left = new(0, 1), right = new(1, 1);
+        _pyramid = ctx.CreateMesh(new MeshData {
+            Positions = new[] { apex, a, b, apex, b, c, apex, c, d, apex, d, a, a, c, b, a, d, c },
+            Uvs = new[] { top, left, right, top, left, right, top, left, right, top, left, right, left, top, right, left, right, top },
+        });
+        // docs:mesh end
     }
 
     // docs:find begin
@@ -44,6 +79,7 @@ public sealed partial class SampleModule {
 
     private void draw_frame(IDraw3DFrame f) {
         if (_settings?.marker.get() == true) { draw_player(f); }
+        if (_settings?.textures.get() == true && f.Camera.Kind != SceneKind.Battle) { draw_textured(f); }
         if (_settings?.enemies.get() == true && f.Camera.Kind == SceneKind.Battle) { draw_enemies(f); }
     }
 
@@ -81,6 +117,21 @@ public sealed partial class SampleModule {
         f.Arrow(new Vector3(0, -1, 75), new Vector3(0, -1, 90), 5, DrawStyle.Of(Color4.Yellow, 3));
         f.PopAnchor();
         // docs:lines end
+    }
+
+    private void draw_textured(IDraw3DFrame f) {
+        if (_checker == null || _pyramid == null) { return; }
+        // docs:textured begin
+        // The texture on a billboard and an icon, and the mesh lit, textured and turning, beside the player. Until a
+        // resource is ready its draws are skipped, so there is nothing to wait for. MaxPixels keeps the world-size
+        // billboard from filling a close camera's view.
+        f.PushAnchor(Anchor.Player());
+        f.Billboard(new Vector3(-30, -25, 0), 8, new DrawStyle { Texture = _checker, Size = SizeMode.World, MaxPixels = 120 });
+        f.Icon(new Vector3(0, -55, 0), _checker, 24);
+        Matrix4x4 place = Matrix4x4.CreateScale(14) * Matrix4x4.CreateRotationY(f.TimeMs * 0.001f) * Matrix4x4.CreateTranslation(30, -1, 0);
+        f.Mesh(_pyramid, place, new DrawStyle { Texture = _checker, Lighting = Lighting.SimpleLit, Depth = DepthMode.TestWrite });
+        f.PopAnchor();
+        // docs:textured end
     }
 
     private static void draw_enemies(IDraw3DFrame f) {

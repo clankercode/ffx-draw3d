@@ -121,8 +121,9 @@ internal sealed class FramePacket {
     /// <summary>Anchors the vertices refer to by slot; the renderer resolves them every frame.</summary>
     public Anchor[] Anchors = new Anchor[16];
     public int AnchorCount;
-    /// <summary>Textures referenced by items (kept alive until the packet is released).</summary>
+    /// <summary>A retained object's recording (never queued; its handles are leased by the frames it is copied into).</summary>
     public bool Retained { get; init; }
+    /// <summary>Textures referenced by items (kept alive until the packet is released).</summary>
     public readonly List<object> Textures = [];
     /// <summary>Meshes referenced by items.</summary>
     public readonly List<object> Meshes = [];

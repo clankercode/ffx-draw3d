@@ -128,7 +128,8 @@ public readonly record struct MarkerStyle {
     public bool RingOnly { get; init; }
     /// <summary>True: no pulsing.</summary>
     public bool NoPulse { get; init; }
-    /// <summary>An icon instead of the floating diamond; null = the diamond.</summary>
+    /// <summary>An icon instead of the floating diamond; null, or a texture not ready yet (loading or failed), = the
+    ///     diamond.</summary>
     public IDraw3DTexture? Icon { get; init; }
     /// <summary>Text above the marker; null = none.</summary>
     public string? Label { get; init; }

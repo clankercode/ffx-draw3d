@@ -6,5 +6,7 @@
     "sample.enemies.name": "Enemy beacons",
     "sample.enemies.desc": "In battle, an x-ray beacon and ring on every enemy, seen dimmed through walls. Applies at the next start.",
     "sample.readout.name": "Camera readout",
-    "sample.readout.desc": "One ImGui line: draw3d's status and where the player is on screen. Also shown when draw3d is absent. Applies at once."
+    "sample.readout.desc": "One ImGui line: draw3d's status and where the player is on screen. Also shown when draw3d is absent. Applies at once.",
+    "sample.textures.name": "Textures and a mesh",
+    "sample.textures.desc": "Outside battle: a texture made in memory on a billboard and an icon, and a turning textured pyramid mesh, beside the player. Applies at the next start."
 }
