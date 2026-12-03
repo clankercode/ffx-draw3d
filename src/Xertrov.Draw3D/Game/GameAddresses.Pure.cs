@@ -1,0 +1,49 @@
+namespace Xertrov.Draw3D.Game;
+
+/// <summary>FFX.exe (Steam build 25501027) addresses draw3d reads or calls, as Fahrenheit offsets (VA − 0x400000).
+///     Sources and confidence: ff33 <c>research/ffx/2026-12-03-draw3d-injection.md</c> (V = verified live or in
+///     Ghidra), <c>2026-11-22-player-position-and-minimap.md</c>, <c>2026-12-03-draw3d-anchors.md</c>,
+///     Fahrenheit alpha12 <c>src/core/ffx/gstate.cs</c>.</summary>
+internal static class GameAddresses {
+    /// <summary>0x006429f0 <c>graphicRegisterDelegation</c> cdecl(data*, size, flags, fn) → record (V, M1 live).</summary>
+    public const nint REGISTER_DELEGATION = 0x2429F0;
+    /// <summary>0x00ccca98 <c>g_RenderDelegationHelper</c>* {count | flag, records*} (V).</summary>
+    public const nint G_DELEGATION_HELPER = 0x8CCA98;
+    /// <summary>0x00cccaa0 HANDLE of the delegation mutex (V).</summary>
+    public const nint G_DELEGATION_MUTEX = 0x8CCAA0;
+    /// <summary>0x005b5880 <c>PRenderCommandQueue_queueCallback</c> thiscall(renderer; fn, data) → 0 ok (V, M1 live).</summary>
+    public const nint QUEUE_CALLBACK = 0x1B5880;
+    /// <summary>0x00ccb9d8 <c>g_PhyreScene</c>: +0xd0 renderer, +0xdc main camera (V).</summary>
+    public const nint G_PHYRE_SCENE = 0x8CB9D8;
+    public const int SCENE_RENDERER = 0xD0, SCENE_CAMERA = 0xDC;
+    /// <summary>0x00ccb9c0 byte <c>g_PhyreScene3D</c>: 1 = real-time 3D scene, 0 = pre-rendered 2D room (V).</summary>
+    public const nint G_SCENE_3D = 0x8CB9C0;
+    /// <summary>0x0112a8e0 i8 <c>g_BtlStatus</c>: 0 field, 1/2 fight running, 3..0x16 loading, 0x17.. ending (V, ff33
+    ///     control BattlePhase.Pure.cs).</summary>
+    public const nint G_BTL_STATUS = 0xD2A8E0;
+    /// <summary>0x01300788 u32 <c>g_PlayerActor</c> (<c>Sg_GetPlayer</c> 0x0082d860 returns it) (V).</summary>
+    public const nint G_PLAYER_ACTOR = 0xF00788;
+    /// <summary>0x01fc44e4 Actor* field actor array (Fahrenheit <c>Globals.actors</c>), 0x880 bytes each (source).</summary>
+    public const nint G_ACTORS = 0x1BC44E4;
+    public const int ACTOR_SIZE = 0x880, ACTOR_POS = 0x0C;
+    /// <summary>0x011334d4 Chr* battle actors (<c>g_BtlChrTop</c>, Fahrenheit <c>player_characters</c>): 31 × 0xF90;
+    ///     party/aeons 0..0x13, enemies 0x14..0x1B; <c>in_battle</c> +0xDC8; <c>Chr.actor</c> +0 (V static,
+    ///     ff33-chief battleanchor findings 2026-12-03).</summary>
+    public const nint G_BTL_CHR_TOP = 0xD334D4;
+    public const int CHR_SIZE = 0xF90, CHR_COUNT = 31, CHR_ACTOR = 0x0, CHR_IN_BATTLE = 0xDC8;
+    public const int BTL_PARTY_FIRST = 0, BTL_PARTY_COUNT = 0x14, BTL_ENEMY_FIRST = 0x14, BTL_ENEMY_COUNT = 8;
+
+    /// <summary>Camera fields (V): +0x74 view-projection (render space, OpenGL clip), +0xb8 near, +0xbc far, +0x150
+    ///     aspect, +0x154 vertical fov (radians).</summary>
+    public const int CAM_VP = 0x74, CAM_NEAR = 0xB8, CAM_FAR = 0xBC, CAM_ASPECT = 0x150, CAM_FOV = 0x154;
+
+    /// <summary><c>g_RenderInterface</c> fields (V, M1 live): device +0x6c, immediate context +0x70, target size
+    ///     +0x1334/+0x1338.</summary>
+    public const int RI_DEVICE = 0x6C, RI_CONTEXT = 0x70, RI_TARGET_W = 0x1334, RI_TARGET_H = 0x1338;
+
+    /// <summary>0x00c34154 f32: the output aspect <c>setNon16By9Viewport</c> 0x00698750 letterboxes to (review round 2).</summary>
+    public const nint G_OUTPUT_ASPECT = 0x834154;
+
+    /// <summary>Delegation flag for the world layer: after <c>Draw3DWorld</c>, before <c>endScene</c> (V, M1).</summary>
+    public const uint FLAG_WORLD = 0x4000;
+}

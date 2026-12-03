@@ -19,5 +19,6 @@
 
     <ItemGroup>
         <Compile Include="../../src/Xertrov.Draw3D/**/*.Pure.cs" LinkBase="Pure" />
+    <Compile Include="../../src/Xertrov.Draw3D/Shaders/Dxbc.g.cs" LinkBase="Pure" />
     </ItemGroup>
 </Project>

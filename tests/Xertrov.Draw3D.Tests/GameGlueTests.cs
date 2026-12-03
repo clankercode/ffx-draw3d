@@ -1,0 +1,132 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Xertrov.Draw3D.Api;
+using Xertrov.Draw3D.Game;
+using Xertrov.Draw3D.Maths;
+using Xunit;
+
+namespace Xertrov.Draw3D.Tests;
+
+public unsafe class GameGlueTests {
+    [Fact]
+    public void scan_finds_fn_among_records_and_ignores_nulls() {
+        // records: {data*, block, size, flags, fn}
+        nint* a = (nint*)NativeMemory.AllocZeroed(5, (nuint)sizeof(nint));
+        nint* b = (nint*)NativeMemory.AllocZeroed(5, (nuint)sizeof(nint));
+        try {
+            *(nint*)((byte*)a + DelegationScan.RECORD_FN) = 0x1111;
+            *(nint*)((byte*)b + DelegationScan.RECORD_FN) = 0x2222;
+            nint[] records = [0, (nint)a, (nint)b];
+            Assert.True(DelegationScan.Contains(records, 0x2222));
+            Assert.False(DelegationScan.Contains(records, 0x3333));
+            Assert.False(DelegationScan.Contains([], 0x2222));
+        } finally {
+            NativeMemory.Free(a);
+            NativeMemory.Free(b);
+        }
+    }
+
+    private sealed class FakeMemory : IGameMemory {
+        public readonly Dictionary<nint, nint> Pointers = [];
+        public readonly Dictionary<nint, byte> Bytes = [];
+        public readonly Dictionary<nint, Vector3> Vectors = [];
+        public nint Pointer(nint address) => Pointers.GetValueOrDefault(address);
+        public byte Byte(nint address) => Bytes.GetValueOrDefault(address);
+        public Vector3 Vector(nint address) => Vectors.TryGetValue(address, out Vector3 v) ? v : new Vector3(float.NaN);
+    }
+
+    [Fact]
+    public void player_anchor_resolves_in_the_field() {
+        var mem = new FakeMemory();
+        mem.Vectors[0x5000 + GameAddresses.ACTOR_POS] = new Vector3(1, 2, 3);
+        var t = new ActorTables(0x5000, 0, 0, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Player(), out Vector3 p));
+        Assert.Equal(new Vector3(1, 2, 3), p);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.PartyMember(0, Vector3.Zero), out _));
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.PartyMember(1, Vector3.Zero), out _));
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Enemy(0, Vector3.Zero), out _));
+    }
+
+    [Fact]
+    public void missing_player_resolves_to_absent() {
+        var mem = new FakeMemory();
+        Span<Vector4> pos = stackalloc Vector4[1];
+        AnchorResolver.Resolve(mem, new ActorTables(0, 0, 0, 0, false), [Anchor.Player()], pos);
+        Assert.Equal(0f, pos[0].W);
+    }
+
+    [Fact]
+    public void battle_slots_need_in_battle_and_an_actor() {
+        var mem = new FakeMemory();
+        const nint CHRS = 0x100000;
+        nint enemy0 = CHRS + GameAddresses.BTL_ENEMY_FIRST * GameAddresses.CHR_SIZE;
+        nint party1 = CHRS + 1 * GameAddresses.CHR_SIZE;
+        mem.Bytes[enemy0 + GameAddresses.CHR_IN_BATTLE] = 1;
+        mem.Pointers[enemy0 + GameAddresses.CHR_ACTOR] = 0x7000;
+        mem.Vectors[0x7000 + GameAddresses.ACTOR_POS] = new Vector3(9, 8, 7);
+        mem.Pointers[party1 + GameAddresses.CHR_ACTOR] = 0x7100;   // present actor but not in battle
+        mem.Vectors[0x7100 + GameAddresses.ACTOR_POS] = new Vector3(1, 1, 1);
+        var t = new ActorTables(0x5000, 0, 0, CHRS, true);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Enemy(0, Vector3.Zero), out Vector3 e));
+        Assert.Equal(new Vector3(9, 8, 7), e);
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.PartyMember(1, Vector3.Zero), out _));
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Enemy(GameAddresses.BTL_ENEMY_COUNT, Vector3.Zero), out _));
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Enemy(-1, Vector3.Zero), out _));
+    }
+
+    [Fact]
+    public void field_actor_index_is_bounds_checked() {
+        var mem = new FakeMemory();
+        mem.Vectors[0x9000 + 2 * GameAddresses.ACTOR_SIZE + GameAddresses.ACTOR_POS] = new Vector3(4, 5, 6);
+        var t = new ActorTables(0, 0x9000, 3, 0, false);
+        Assert.True(AnchorResolver.Resolve(mem, t, Anchor.Actor(2, Vector3.Zero), out Vector3 p));
+        Assert.Equal(new Vector3(4, 5, 6), p);
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Actor(3, Vector3.Zero), out _));
+        Assert.False(AnchorResolver.Resolve(mem, t, Anchor.Actor(-1, Vector3.Zero), out _));
+    }
+
+    [Fact]
+    public void non_finite_actor_position_is_absent() {
+        var mem = new FakeMemory();
+        mem.Vectors[0x5000 + GameAddresses.ACTOR_POS] = new Vector3(float.NaN, 0, 0);
+        Assert.False(AnchorResolver.Resolve(mem, new ActorTables(0x5000, 0, 0, 0, false), Anchor.Player(), out _));
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 16f / 9f, 0, 0, 1920, 1080)]
+    [InlineData(2560, 1080, 16f / 9f, 320, 0, 1920, 1080)]
+    [InlineData(1920, 1200, 16f / 9f, 0, 60, 1920, 1080)]
+    [InlineData(2560, 1080, 2560f / 1080f, 0, 0, 2560, 1080)]
+    public void letterbox_matches_the_games_output_rect(float w, float h, float aspect, float x, float y, float rw, float rh) {
+        ScreenRect r = SnapshotCamera.Letterbox(new Vector2(w, h), aspect);
+        Assert.Equal(x, r.X, 2);
+        Assert.Equal(y, r.Y, 2);
+        Assert.Equal(rw, r.Width, 2);
+        Assert.Equal(rh, r.Height, 2);
+    }
+
+    [Fact]
+    public void snapshot_camera_projects_like_camera_math() {
+        Matrix4x4 gameVp = CameraMathTests.GameVp(new Vector3(0, -20, -50), new Vector3(0, -5, 40));
+        CameraSnapshot s = CameraSnapshot.From(gameVp, new Vector2(1920, 1080), SceneKind.Field3D, 7, 1, 2000, 0.87f, 16f / 9f);
+        var cam = new SnapshotCamera(s, default);
+        Assert.True(cam.IsValid);
+        Assert.True(cam.WorldToScreen(new Vector3(0, -5, 40), out Vector2 px, out float depth));
+        Assert.Equal(960f, px.X, 1);
+        Assert.InRange(depth, 0f, 1f);
+        Assert.True(cam.ScreenToWorldRay(px, out Ray3 ray));
+        Assert.Equal(0f, Vector3.Cross(ray.Direction, Vector3.Normalize(new Vector3(0, -5, 40) - ray.Origin)).Length(), 3);
+        Assert.False(SnapshotCamera.None.WorldToScreen(Vector3.Zero, out _, out _));
+    }
+
+    [Fact]
+    public void scene_kind_from_globals() {
+        Assert.Equal(SceneKind.Field3D, Targets_Kind(1, 0));
+        Assert.Equal(SceneKind.Field2D, Targets_Kind(0, 0));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 2));
+        Assert.Equal(SceneKind.Battle, Targets_Kind(1, 0x10));
+        Assert.Equal(SceneKind.Field3D, Targets_Kind(1, 0x17));
+    }
+
+    private static SceneKind Targets_Kind(byte s3d, sbyte btl) => SceneKinds.From(s3d, btl);
+}

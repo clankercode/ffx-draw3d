@@ -1,0 +1,247 @@
+// draw3d shaders (design 5.4, 7). Shader model 4.0 (feature level 10_0+). Compiled by scripts/build-shaders.sh into
+// Shaders/Dxbc.g.cs; ShaderHashTests fails when this file changes without a rebuild.
+//
+// Space: vertex positions are game space; Frame.VP maps game space to D3D clip space (z 0..w), row vectors.
+// Anchored vertices store a position relative to the anchor; Anchors[slot] is the anchor's position this frame.
+// Every pixel shader writes SV_Target0 only (slot 1, the game's normals target, is masked by the blend state).
+
+cbuffer Frame : register(b0) {
+    row_major float4x4 VP;     // game -> D3D clip
+    float2 Viewport;           // pixels of the bound render target
+    float2 InvViewport;
+    float  Time;               // seconds, wraps every hour (pulse animation)
+    float  BiasB;              // B of clip z = A*w + B (depth bias, LineExpansion.BiasZ)
+    float  PixelScale;         // pixel sizes are given for a 1080-line target: Viewport.y / 1080
+    float  FocalY;             // NDC height of one world unit at clip w = 1 (CameraMath.FocalY)
+    float3 Eye;                // camera position, game space
+    float  pad1;
+};
+
+cbuffer Anchors : register(b1) {
+    float4 AnchorPos[256];     // xyz = position (game space); w = 1 when valid
+};
+
+cbuffer Item : register(b2) {
+    row_major float4x4 World;  // meshes only
+    float4 Tint;               // multiplies colours (retained tint, x-ray dimming)
+    float4 Outline;            // text outline colour
+    float  Pulse;              // 1 = pulse the alpha
+    float3 pad2;
+};
+
+Texture2D Tex : register(t0);
+SamplerState Smp : register(s0);
+
+static const float NEAR_W = 1e-3;
+
+// ---- helpers ----
+
+float3 anchored(float3 p, float slot) {
+    if (slot < 0) { return p; }
+    return p + AnchorPos[(uint)slot].xyz;
+}
+
+float anchor_valid(float slot) {
+    return slot < 0 ? 1.0 : AnchorPos[(uint)slot].w;
+}
+
+float4 bias(float4 clip, float depth_bias) {
+    float f = clamp(depth_bias, 0.0, 0.5);
+    clip.z += BiasB * f / (1.0 - f);
+    return clip;
+}
+
+// moves p along the segment towards o until w >= NEAR_W (returns p unchanged when it is in front)
+float4 clip_near(float4 p, float4 o) {
+    if (p.w >= NEAR_W) { return p; }
+    float t = (NEAR_W - p.w) / (o.w - p.w);
+    return lerp(p, o, saturate(t));
+}
+
+float4 cull_vertex() { return float4(0, 0, 0, -1); }   // outside every clip plane: the primitive is dropped
+
+float pulse_alpha(float on) {
+    return on > 0.5 ? (0.78 + 0.22 * sin(Time * 4.0)) : 1.0;
+}
+
+float4 unpack_tint(float4 rgba) { return rgba * Tint; }
+
+// ---- lines: a segment is 4 vertices, expanded to a quad in clip space ----
+
+struct LineIn {
+    float3 p      : POSITION0;
+    float3 other  : POSITION1;
+    float  side   : TEXCOORD0;
+    float  width  : TEXCOORD1;   // > 0 pixels, < 0 world units
+    float4 rgba   : COLOR0;
+    float  dbias  : TEXCOORD2;
+    float  slot   : TEXCOORD3;
+    float2 dash   : TEXCOORD4;   // distance along the path at this end, dash length (0 = solid)
+};
+
+struct LineOut {
+    float4 pos  : SV_Position;
+    float4 rgba : COLOR0;
+    float2 dash : TEXCOORD0;
+    float2 edge : TEXCOORD1;     // x: signed pixels from the centre line, y: the quad's half width in pixels
+};
+
+LineOut vs_line(LineIn i) {
+    LineOut o;
+    float3 a = anchored(i.p, i.slot), b = anchored(i.other, i.slot);
+    float4 ca = mul(float4(a, 1), VP), cb = mul(float4(b, 1), VP);
+    o.rgba = unpack_tint(i.rgba);
+    o.dash = i.dash;
+    o.edge = 0;
+    if ((ca.w < NEAR_W && cb.w < NEAR_W) || anchor_valid(i.slot) < 0.5) { o.pos = cull_vertex(); return o; }
+    float4 p = clip_near(ca, cb), q = clip_near(cb, ca);
+    float2 sp = p.xy / p.w * Viewport * 0.5, sq = q.xy / q.w * Viewport * 0.5;
+    float2 d = sq - sp;
+    float len = length(d);
+    float2 dir = len > 1e-4 ? d / len : float2(1, 0);
+    float2 n = float2(-dir.y, dir.x);
+    float line_px = i.width > 0 ? i.width * PixelScale : -i.width * FocalY * Viewport.y * 0.5 / p.w;
+    float half_px = max(line_px, 1.0) * 0.5 + 0.5;         // at least 1 px, + 0.5 px for the anti-aliased fringe
+    o.edge = float2(i.side * half_px, half_px);
+    o.rgba.a *= saturate(line_px);                          // sub-pixel lines fade instead of thinning
+    float2 off = n * i.side * half_px;
+    p.xy += off * InvViewport * 2.0 * p.w;
+    o.pos = bias(p, i.dbias);
+    return o;
+}
+
+float4 ps_line(LineOut i) : SV_Target0 {
+    float4 c = i.rgba;
+    if (i.dash.y > 0) {
+        if (frac(i.dash.x / (2.0 * i.dash.y)) > 0.5) { discard; }
+    }
+    c.a *= saturate(i.edge.y - abs(i.edge.x));   // 1 inside, a 1 px ramp at the fringe
+    return c;
+}
+
+// ---- quads: billboards, points, glyphs, plates (4 vertices, expanded around the projected centre) ----
+
+struct QuadIn {
+    float3 centre : POSITION0;
+    float2 offset : TEXCOORD0;   // pixels (mode 0) or world units (mode 1), x right, y down
+    float2 uv     : TEXCOORD1;
+    float4 rgba   : COLOR0;
+    float  dbias  : TEXCOORD2;
+    float  slot   : TEXCOORD3;
+    float  mode   : TEXCOORD4;
+};
+
+struct QuadOut {
+    float4 pos  : SV_Position;
+    float4 rgba : COLOR0;
+    float2 uv   : TEXCOORD0;
+    float2 size : TEXCOORD1;     // the quad's size in pixels (plates: rounded corners)
+};
+
+QuadOut vs_quad(QuadIn i) {
+    QuadOut o;
+    float3 c = anchored(i.centre, i.slot);
+    float4 p = mul(float4(c, 1), VP);
+    o.rgba = unpack_tint(i.rgba);
+    o.rgba.a *= pulse_alpha(Pulse);
+    o.uv = i.uv;
+    if (p.w < NEAR_W || anchor_valid(i.slot) < 0.5) { o.pos = cull_vertex(); o.size = 0; return o; }
+    float2 px;
+    if (i.mode > 0.5) {
+        px = i.offset * FocalY * Viewport.y * 0.5 / p.w;   // world units at this distance
+    } else {
+        px = i.offset * PixelScale;
+    }
+    o.size = abs(px) * 2.0;
+    p.xy += float2(px.x, -px.y) * InvViewport * 2.0 * p.w;
+    o.pos = bias(p, i.dbias);
+    return o;
+}
+
+float4 ps_quad_color(QuadOut i) : SV_Target0 { return i.rgba; }
+
+float4 ps_quad_tex(QuadOut i) : SV_Target0 { return Tex.Sample(Smp, i.uv) * i.rgba; }
+
+float4 ps_point(QuadOut i) : SV_Target0 {
+    float2 d = i.uv * 2.0 - 1.0;
+    float r = length(d);
+    float aa = fwidth(r);
+    float a = 1.0 - smoothstep(1.0 - aa, 1.0, r);
+    if (a <= 0) { discard; }
+    return float4(i.rgba.rgb, i.rgba.a * a);
+}
+
+// signed-distance-field text: atlas texel = 128 + d / SPREAD * 127 (scripts/make-font.py)
+float4 ps_text(QuadOut i) : SV_Target0 {
+    float d = (Tex.Sample(Smp, i.uv).r * 255.0 - 128.0) / 127.0;   // -1..1 = -SPREAD..SPREAD texels
+    float w = max(fwidth(d), 1e-4);
+    float fill = smoothstep(-w, w, d);
+    float edge = smoothstep(-w, w, d + 0.4);                        // outline ~2.4 atlas texels wide
+    float4 c = lerp(float4(Outline.rgb, Outline.a * edge), i.rgba, fill);
+    if (c.a <= 0.002) { discard; }
+    return c;
+}
+
+// a rounded rectangle filling the quad (label plates)
+float4 ps_plate(QuadOut i) : SV_Target0 {
+    float2 half_size = i.size * 0.5;
+    float radius = min(6.0, min(half_size.x, half_size.y));
+    float2 q = abs((i.uv - 0.5) * i.size) - (half_size - radius);
+    float dist = length(max(q, 0)) - radius;
+    float a = saturate(0.5 - dist);
+    if (a <= 0) { discard; }
+    return float4(i.rgba.rgb, i.rgba.a * a);
+}
+
+// ---- triangles and meshes ----
+
+struct MeshIn {
+    float3 p     : POSITION0;
+    float3 n     : NORMAL0;
+    float2 uv    : TEXCOORD0;
+    float4 rgba  : COLOR0;
+    float  slot  : TEXCOORD1;
+    float  dbias : TEXCOORD2;
+};
+
+struct MeshOut {
+    float4 pos  : SV_Position;
+    float4 rgba : COLOR0;
+    float2 uv   : TEXCOORD0;
+    float3 n    : TEXCOORD1;
+    float3 w    : TEXCOORD2;     // world position (lighting)
+};
+
+MeshOut vs_mesh(MeshIn i) {
+    MeshOut o;
+    float3 wp = mul(float4(i.p, 1), World).xyz;
+    wp = anchored(wp, i.slot);
+    float4 p = mul(float4(wp, 1), VP);
+    o.rgba = unpack_tint(i.rgba);
+    o.rgba.a *= pulse_alpha(Pulse);
+    o.uv = i.uv;
+    o.n = mul(float4(i.n, 0), World).xyz;
+    o.w = wp;
+    o.pos = anchor_valid(i.slot) < 0.5 ? cull_vertex() : bias(p, i.dbias);
+    return o;
+}
+
+// a fixed key light from above and behind the camera, plus ambient (game space: y down)
+float shade(float3 n, float3 wp) {
+    float3 nn = normalize(n);
+    float3 to_eye = normalize(Eye - wp);
+    if (dot(nn, to_eye) < 0) { nn = -nn; }                         // two-sided
+    float3 key = normalize(to_eye + float3(0, -1.2, 0));
+    return 0.45 + 0.55 * saturate(dot(nn, key));
+}
+
+float4 ps_mesh_color(MeshOut i) : SV_Target0 { return i.rgba; }
+
+float4 ps_mesh_tex(MeshOut i) : SV_Target0 { return Tex.Sample(Smp, i.uv) * i.rgba; }
+
+float4 ps_mesh_lit(MeshOut i) : SV_Target0 { return float4(i.rgba.rgb * shade(i.n, i.w), i.rgba.a); }
+
+float4 ps_mesh_lit_tex(MeshOut i) : SV_Target0 {
+    float4 t = Tex.Sample(Smp, i.uv) * i.rgba;
+    return float4(t.rgb * shade(i.n, i.w), t.a);
+}

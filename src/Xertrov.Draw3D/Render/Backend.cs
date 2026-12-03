@@ -1,0 +1,220 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Xertrov.Draw3D.Api;
+using Xertrov.Draw3D.Frame;
+using Xertrov.Draw3D.Geometry;
+using Xertrov.Draw3D.Interop;
+using Xertrov.Draw3D.Maths;
+using Xertrov.Draw3D.Text;
+
+namespace Xertrov.Draw3D.Render;
+
+/// <summary>Draws a <see cref="FramePacket"/> on the render thread inside the game's 3D pass (design 7). Called only
+///     from the 0x2c render callback, so every D3D11 context call happens on the thread that owns the immediate
+///     context. Any exception disables the backend for the session (the caller logs it once).</summary>
+internal sealed unsafe class Backend : IDisposable {
+    private Device _device;
+    private Context _ctx;
+    private Pipelines? _pipes;
+    private DynamicRing? _lines, _quads, _tris;
+    private ConstantBuffer? _frameCb, _anchorCb, _itemCb;
+    private void* _quadIndices;
+    private void* _fontTexture, _fontSrv;
+    private readonly int[] _order = new int[1024];
+    private int[] _orderBuf = new int[1024];
+    private float[] _distBuf = new float[1024];
+
+    /// <summary>A line for the log once, on the first callback (device, feature level, targets).</summary>
+    public string? FirstLog { get; private set; }
+    public bool Ready => _pipes != null;
+    /// <summary>Draw calls of the last frame (debug readout).</summary>
+    public int LastDraws { get; private set; }
+
+    /// <summary>Creates everything once from the game's device (render thread, first callback).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void Init(void* device, void* context) {
+        _device = new Device(device);
+        _ctx = new Context(context);
+        _pipes = Pipelines.Create(_device);
+        _lines = new DynamicRing(D3D.BIND_VERTEX_BUFFER, "line ring");
+        _quads = new DynamicRing(D3D.BIND_VERTEX_BUFFER, "quad ring");
+        _tris = new DynamicRing(D3D.BIND_VERTEX_BUFFER, "triangle ring");
+        _frameCb = new ConstantBuffer(_device, FrameConstants.SIZE, "frame constants");
+        _anchorCb = new ConstantBuffer(_device, AnchorConstants.SIZE, "anchor constants");
+        _itemCb = new ConstantBuffer(_device, ItemConstants.SIZE, "item constants");
+        _quadIndices = QuadIndices.Create(_device);
+        CreateFont();
+        FirstLog = $"backend ready: feature level 0x{_device.FeatureLevel:X}";
+    }
+
+    private void CreateFont() {
+        BitmapFont f = BitmapFont.Default;
+        fixed (byte* pixels = f.Atlas) {
+            var desc = new D3D11_TEXTURE2D_DESC {
+                Width = (uint)f.AtlasWidth, Height = (uint)f.AtlasHeight, MipLevels = 1, ArraySize = 1, Format = D3D.FORMAT_R8_UNORM,
+                SampleDesc = new DXGI_SAMPLE_DESC { Count = 1 }, Usage = D3D.USAGE_IMMUTABLE, BindFlags = D3D.BIND_SHADER_RESOURCE,
+            };
+            var init = new D3D11_SUBRESOURCE_DATA { pSysMem = pixels, SysMemPitch = (uint)f.AtlasWidth };
+            _fontTexture = _device.CreateTexture2D(&desc, &init, "font atlas");
+        }
+        _fontSrv = _device.CreateShaderResourceView(_fontTexture, null, "font view");
+    }
+
+    /// <summary>Draws the packet's World-layer items (and, until the AfterPost hook lands in M3, its AfterPost items
+    ///     too, after them). Saves and restores every state it touches.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public void Draw(FramePacket p) {
+        if (p.ItemCount == 0 || !p.Camera.IsValid) { return; }
+        SavedState saved;
+        StateGuard.Save(_ctx, &saved);
+        try {
+            Viewport(out Vector2 size);
+            Game.Targets.ReportTarget(size);
+            if (size.X >= 1 && size.Y >= 1) {
+                Upload(p, out int lineBase, out int quadBase, out int triBase);
+                SetFrame(p, size);
+                LastDraws = 0;
+                DrawLayer(p, Layer.World, lineBase, quadBase, triBase);
+                DrawLayer(p, Layer.AfterPost, lineBase, quadBase, triBase);
+            }
+        } finally {
+            StateGuard.Restore(_ctx, &saved);
+        }
+    }
+
+    private void Viewport(out Vector2 size) {
+        uint n = 1;
+        D3D11_VIEWPORT vp;
+        _ctx.RSGetViewports(&n, &vp);
+        size = n > 0 ? new Vector2(vp.Width, vp.Height) : Vector2.Zero;
+    }
+
+    /// <summary>Copies the three vertex streams into the rings; the bases are vertex offsets.</summary>
+    private void Upload(FramePacket p, out int lineBase, out int quadBase, out int triBase) {
+        lineBase = quadBase = triBase = -1;
+        fixed (LineVert* l = p.Lines) {
+            int off = _lines!.Write(_device, _ctx, l, p.LineCount * LineVert.SIZE, LineVert.SIZE);
+            if (off >= 0) { lineBase = off / LineVert.SIZE; }
+        }
+        fixed (QuadVert* q = p.Quads) {
+            int off = _quads!.Write(_device, _ctx, q, p.QuadCount * QuadVert.SIZE, QuadVert.SIZE);
+            if (off >= 0) { quadBase = off / QuadVert.SIZE; }
+        }
+        fixed (MeshVert* t = p.Tris) {
+            int off = _tris!.Write(_device, _ctx, t, p.TriCount * MeshVert.SIZE, MeshVert.SIZE);
+            if (off >= 0) { triBase = off / MeshVert.SIZE; }
+        }
+    }
+
+    private void SetFrame(FramePacket p, Vector2 size) {
+        CameraSnapshot cam = p.Camera;
+        FrameConstants f = new() {
+            VP = cam.D3dVp, Viewport = size, InvViewport = new Vector2(1f / size.X, 1f / size.Y), Time = p.Time,
+            BiasB = LineExpansion.ProjectionZOffset(cam.D3dVp, cam.Eye, cam.Forward),
+            PixelScale = size.Y / 1080f, FocalY = CameraMath.FocalY(cam.D3dVp, cam.Eye, cam.Forward), Eye = cam.Eye,
+        };
+        _frameCb!.Write(_ctx, &f, FrameConstants.SIZE);
+        fixed (Vector4* a = p.AnchorPositions) {
+            _anchorCb!.Write(_ctx, a, Math.Min(p.AnchorPositions.Length, AnchorConstants.COUNT) * 16);
+        }
+        void** cbs = stackalloc void*[3] { _frameCb.Buffer, _anchorCb.Buffer, _itemCb!.Buffer };
+        _ctx.VSSetConstantBuffers(0, 3, cbs);
+        _ctx.PSSetConstantBuffers(0, 3, cbs);
+        void* sampler = _pipes!.SamplerLinear;
+        _ctx.PSSetSamplers(0, 1, &sampler);
+        _ctx.IASetPrimitiveTopology(D3D.TOPOLOGY_TRIANGLELIST);
+        _ctx.GSSetShader(null, null, 0);
+        _ctx.HSSetShader(null, null, 0);
+        _ctx.DSSetShader(null, null, 0);
+    }
+
+    private void DrawLayer(FramePacket p, Layer layer, int lineBase, int quadBase, int triBase) {
+        if (_orderBuf.Length < p.ItemCount) {
+            _orderBuf = new int[p.ItemCount * 2];
+            _distBuf = new float[p.ItemCount * 2];
+        }
+        Vector3* anchors = stackalloc Vector3[Math.Max(p.AnchorCount, 1)];
+        for (int i = 0; i < p.AnchorCount; i++) {
+            Vector4 a = p.AnchorPositions[i];
+            anchors[i] = a.W > 0.5f ? new Vector3(a.X, a.Y, a.Z) : new Vector3(float.NaN);
+        }
+        int n = Batching.Order(p, layer, p.Camera.Eye, new ReadOnlySpan<Vector3>(anchors, p.AnchorCount), _orderBuf, _distBuf);
+        StreamKind bound = (StreamKind)255;
+        for (int k = 0; k < n; k++) {
+            ref DrawItem item = ref p.Items[_orderBuf[k]];
+            int vbase = item.Key.Stream switch { StreamKind.Lines => lineBase, StreamKind.Quads => quadBase, StreamKind.Triangles => triBase, _ => -1 };
+            if (vbase < 0) { continue; }   // the stream did not fit the ring (or a mesh: M3)
+            if (item.Key.Stream != bound) { BindStream(item.Key.Stream); bound = item.Key.Stream; }
+            DrawItemNow(p, ref item, vbase);
+        }
+    }
+
+    private void BindStream(StreamKind s) {
+        Pipelines pp = _pipes!;
+        uint stride, offset = 0;
+        void* vb;
+        switch (s) {
+            case StreamKind.Lines:
+                _ctx.IASetInputLayout(pp.LayoutLine); _ctx.VSSetShader(pp.VsLine, null, 0);
+                vb = _lines!.Buffer; stride = LineVert.SIZE; break;
+            case StreamKind.Quads:
+                _ctx.IASetInputLayout(pp.LayoutQuad); _ctx.VSSetShader(pp.VsQuad, null, 0);
+                vb = _quads!.Buffer; stride = QuadVert.SIZE; break;
+            default:
+                _ctx.IASetInputLayout(pp.LayoutMesh); _ctx.VSSetShader(pp.VsMesh, null, 0);
+                vb = _tris!.Buffer; stride = MeshVert.SIZE; break;
+        }
+        _ctx.IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        _ctx.IASetIndexBuffer(_quadIndices, D3D.FORMAT_R16_UINT, 0);
+    }
+
+    private void DrawItemNow(FramePacket p, ref DrawItem item, int vbase) {
+        Pipelines pp = _pipes!;
+        PipelineKey k = item.Key;
+        ItemConstants ic = new() {
+            World = Matrix4x4.Identity,
+            Tint = new Vector4(item.Tint.R, item.Tint.G, item.Tint.B, item.Tint.A),
+            Outline = Unpack(item.Param),
+            Pulse = (item.Flags & ItemFlags.Pulse) != 0 ? 1f : 0f,
+        };
+        _itemCb!.Write(_ctx, &ic, ItemConstants.SIZE);
+        _ctx.PSSetShader(pp.Pixel(k.Stream, k.Shader), null, 0);
+        _ctx.OMSetBlendState(pp.Blend(k.Blend), null, 0xFFFFFFFF);
+        _ctx.OMSetDepthStencilState(pp.Depth(k.Depth, k.Pass), 0);
+        _ctx.RSSetState(pp.Raster(k.Cull));
+        if (k.Shader == ShaderKind.Text) {
+            void* srv = _fontSrv;
+            _ctx.PSSetShaderResources(0, 1, &srv);
+        }
+        if (k.Stream == StreamKind.Triangles) {
+            _ctx.Draw((uint)item.Count, (uint)(vbase + item.First));
+            LastDraws++;
+            return;
+        }
+        // quads and segments: 4 vertices each, the shared 0,1,2 2,1,3 pattern, at most QUADS per draw
+        int first = item.First, left = item.Count;
+        while (left > 0) {
+            int batch = Math.Min(left, QuadIndices.QUADS);
+            _ctx.DrawIndexed((uint)(batch * 6), 0, vbase + first * 4);
+            LastDraws++;
+            first += batch;
+            left -= batch;
+        }
+    }
+
+    private static Vector4 Unpack(uint rgba) =>
+        new((rgba & 0xFF) / 255f, ((rgba >> 8) & 0xFF) / 255f, ((rgba >> 16) & 0xFF) / 255f, (rgba >> 24) / 255f);
+
+    public void Dispose() {
+        _pipes?.Dispose();
+        _lines?.Dispose();
+        _quads?.Dispose();
+        _tris?.Dispose();
+        _frameCb?.Dispose();
+        _anchorCb?.Dispose();
+        _itemCb?.Dispose();
+        Com.Clear(ref _quadIndices);
+        Com.Clear(ref _fontSrv);
+        Com.Clear(ref _fontTexture);
+    }
+}

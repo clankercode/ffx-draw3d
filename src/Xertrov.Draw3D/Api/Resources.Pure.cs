@@ -36,7 +36,7 @@ public readonly record struct TextureOptions {
     public bool Premultiplied { get; init; }
 }
 
-/// <summary>Pixels for <see cref="IDraw3D.CreateTexture(TextureData)"/>.</summary>
+/// <summary>Pixels for <see cref="IDraw3DContext.CreateTexture(TextureData)"/>.</summary>
 public readonly record struct TextureData {
     /// <summary>Width in pixels (1 to 8192).</summary>
     public int Width { get; init; }
@@ -57,7 +57,7 @@ public enum MeshTopology {
     Lines = 1,
 }
 
-/// <summary>Geometry for <see cref="IDraw3D.CreateMesh(MeshData)"/>, in the mesh's own space (a draw's transform
+/// <summary>Geometry for <see cref="IDraw3DContext.CreateMesh(MeshData)"/>, in the mesh's own space (a draw's transform
 ///     places it in game space, y down).</summary>
 public sealed class MeshData {
     /// <summary>Vertex positions (at most 1 048 576).</summary>

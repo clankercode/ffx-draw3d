@@ -1,0 +1,12 @@
+{
+    "name": "draw3d",
+    "desc": "World-space 3D drawing for other mods: markers, lines, shapes, text and meshes that sit in the game's world and hide behind its geometry. draw3d itself draws nothing unless another mod asks it to.",
+    "enabled.name": "Enabled",
+    "enabled.desc": "Off: draw3d draws nothing and registers nothing with the game; mods that use it keep working but their 3D drawings are not shown. Applies at the next start.",
+    "limits.max_vertices.name": "Vertex limit per frame",
+    "limits.max_vertices.desc": "The most vertices all mods together may draw in one frame (4 per line, 4 per text character, 3 per triangle). Beyond it, further drawings are skipped for that frame and counted in the debug readout. Applies at the next start.",
+    "debug.hud.name": "Debug readout",
+    "debug.hud.desc": "Shows draw3d's per-mod draw counts, dropped vertices and timings in a small window.",
+    "dev.demo.name": "Demo scene (dev)",
+    "dev.demo.desc": "Draws one of each primitive around the player, for testing. Applies at the next start."
+}

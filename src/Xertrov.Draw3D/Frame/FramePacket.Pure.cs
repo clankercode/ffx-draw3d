@@ -115,6 +115,13 @@ internal sealed class FramePacket {
     public int Dropped;
     /// <summary>Draw calls ignored because of bad input (non-finite or non-positive values, zero-length lines).</summary>
     public int Rejected;
+    /// <summary>The camera of the frame it was built for (main thread, in the delegation).</summary>
+    public Maths.CameraSnapshot Camera;
+    /// <summary>Resolved anchor positions for this frame (xyz game space, w = 1 valid / 0 absent), one per
+    ///     <see cref="Anchors"/> entry; filled in the delegation after the build.</summary>
+    public Vector4[] AnchorPositions = new Vector4[Recorder.MAX_ANCHORS];
+    /// <summary>Seconds (wrapping hourly) for shader animation.</summary>
+    public float Time;
     /// <summary>The game update that built it.</summary>
     public long Update;
     /// <summary>A monotonically increasing id, set by the pool on publish.</summary>

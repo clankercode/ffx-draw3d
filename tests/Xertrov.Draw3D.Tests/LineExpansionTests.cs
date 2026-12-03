@@ -46,9 +46,31 @@ public class LineExpansionTests {
         Assert.True(both.W < 0);   // the corner is culled
     }
 
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(100f)]
+    [InlineData(900f)]
+    public void depth_bias_equals_pulling_the_point_towards_the_eye(float distance) {
+        // a game camera: clip z = A·w + B; biasing clip z by BiasZ must give the depth of the pulled point
+        Matrix4x4 vp = Maths.CameraMath.D3dViewProjection(CameraMathTests.GameVp(new Vector3(0, -20, -50), new Vector3(10, -5, 40)));
+        Assert.True(Maths.CameraMath.TryEyeAndForward(vp, out Vector3 eye, out Vector3 fwd));
+        float b = LineExpansion.ProjectionZOffset(vp, eye, fwd);
+        Assert.True(b < 0);
+        Vector3 dir = Vector3.Normalize(fwd + new Vector3(0.2f, -0.1f, 0));
+        Vector3 p = eye + dir * distance;
+        const float F = 0.002f;
+        Vector4 clip = Vector4.Transform(new Vector4(p, 1), vp);
+        Vector4 pulled = Vector4.Transform(new Vector4(eye + dir * distance * (1 - F), 1), vp);
+        float biasedDepth = (clip.Z + LineExpansion.BiasZ(b, F)) / clip.W;
+        Assert.Equal(pulled.Z / pulled.W, biasedDepth, 5);
+        // and the screen position does not move
+        Assert.Equal(pulled.X / pulled.W, clip.X / clip.W, 4);
+    }
+
     [Fact]
-    public void depth_bias_pulls_towards_the_camera() {
-        Assert.Equal(0.5f - 0.002f * 4f, LineExpansion.BiasZ(0.5f, 4f, 0.002f), 6);
-        Assert.Equal(0f, LineExpansion.BiasZ(0.001f, 1f, 0.5f));
+    public void depth_bias_is_zero_without_bias_and_clamped() {
+        Assert.Equal(0f, LineExpansion.BiasZ(-2f, 0f));
+        Assert.Equal(LineExpansion.BiasZ(-2f, 0.5f), LineExpansion.BiasZ(-2f, 0.9f));
+        Assert.Equal(0f, LineExpansion.BiasZ(-2f, -1f));
     }
 }

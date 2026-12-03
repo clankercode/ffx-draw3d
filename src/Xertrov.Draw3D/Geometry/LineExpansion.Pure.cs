@@ -38,7 +38,25 @@ internal static class LineExpansion {
         return new Vector4(p.X + offsetClip.X, p.Y + offsetClip.Y, p.Z, p.W);
     }
 
-    /// <summary>Applies a depth bias: pulls clip z towards the camera by <paramref name="bias"/> × w (D3D depth units
-    ///     of 0..1 per unit w), keeping z ≥ 0.</summary>
-    public static float BiasZ(float z, float w, float bias) => MathF.Max(z - bias * w, 0f);
+    /// <summary>The depth-bias term the vertex shader adds to clip z: pulling a point towards the eye by the fraction
+    ///     <paramref name="bias"/> of its distance leaves its screen position unchanged and, for any perspective
+    ///     projection (clip z = A·w + B), changes clip z by exactly <c>B · f / (1 − f)</c> where <c>B</c> is the
+    ///     projection's z offset (<see cref="ProjectionZOffset"/>). <c>B</c> is negative for standard depth, so the
+    ///     result is negative (towards the camera). Clamped to f ≤ 0.5.</summary>
+    public static float BiasZ(float projectionZOffset, float bias) {
+        float f = Math.Clamp(bias, 0f, 0.5f);
+        return projectionZOffset * f / (1f - f);
+    }
+
+    /// <summary>The <c>B</c> of clip z = A·w + B for a D3D view-projection (row vectors): from two points on the view
+    ///     axis. Returns 0 for a non-perspective matrix.</summary>
+    public static float ProjectionZOffset(in Matrix4x4 vp, Vector3 eye, Vector3 forward) {
+        Vector4 a = Vector4.Transform(new Vector4(eye + forward * 1f, 1), vp);
+        Vector4 b = Vector4.Transform(new Vector4(eye + forward * 2f, 1), vp);
+        float dw = b.W - a.W;
+        if (MathF.Abs(dw) < 1e-9f || !float.IsFinite(dw)) { return 0f; }
+        float slope = (b.Z - a.Z) / dw;
+        float offset = a.Z - slope * a.W;
+        return float.IsFinite(offset) ? offset : 0f;
+    }
 }

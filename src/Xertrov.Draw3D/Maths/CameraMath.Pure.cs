@@ -95,6 +95,20 @@ internal static class CameraMath {
 
     /// <summary>The camera position and view direction from a perspective view-projection. The eye is the point
     ///     whose clip x, y and w are all 0: homogeneous clip (0, 0, 1, 0) mapped back.</summary>
+    /// <summary>The NDC height of one world unit, perpendicular to the view, at clip w = 1: a length L at view depth w
+    ///     spans <c>L · FocalY / w</c> in NDC (for the game's perspective camera, 1 / tan(fovY / 2)). 0 when the
+    ///     matrix is degenerate.</summary>
+    public static float FocalY(in Matrix4x4 d3dVp, Vector3 eye, Vector3 forward) {
+        Vector3 p0 = eye + forward * 10f;
+        Vector4 c0 = Vector4.Transform(new Vector4(p0, 1), d3dVp);
+        if (!(c0.W > MIN_W) || !Matrix4x4.Invert(d3dVp, out Matrix4x4 inv)) { return 0f; }
+        float ndcY = c0.Y / c0.W, ndcZ = c0.Z / c0.W;
+        if (!Unproject(inv, c0.X / c0.W, ndcY + 0.1f, ndcZ, out Vector3 p1)) { return 0f; }
+        float len = Vector3.Distance(p0, p1);
+        float f = len > 1e-9f ? 0.1f * c0.W / len : 0f;
+        return float.IsFinite(f) ? f : 0f;
+    }
+
     public static bool TryEyeAndForward(in Matrix4x4 d3dVp, out Vector3 eye, out Vector3 forward) {
         eye = forward = default;
         if (!Matrix4x4.Invert(d3dVp, out Matrix4x4 inv)) { return false; }

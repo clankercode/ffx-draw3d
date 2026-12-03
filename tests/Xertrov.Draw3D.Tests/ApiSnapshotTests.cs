@@ -122,7 +122,7 @@ public class ApiSnapshotTests {
             .Where(t => t.IsPublic || t.IsNestedPublic)
             .Where(t => InMod(t.Namespace))
             .Where(t => t.Namespace != NS).Select(t => t.FullName!).ToArray();
-        Assert.Empty(outside);
+        Assert.True(outside.Length == 0, "public outside Xertrov.Draw3D.Api: " + string.Join(", ", outside));
 
         static bool InMod(string? ns) => ns == MOD || (ns != null && ns.StartsWith(MOD + ".", StringComparison.Ordinal)
             && !ns.StartsWith(MOD + ".Tests", StringComparison.Ordinal));

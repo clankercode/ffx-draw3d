@@ -1,13 +1,240 @@
-// xertrov.draw3d: the Fahrenheit module. Design: docs/superpowers/specs/2026-12-03-draw3d-design.md.
+// xertrov.draw3d: the Fahrenheit module. Design: docs/superpowers/specs/2026-12-03-draw3d-design.md (revision 3).
+//
+// Frame flow (design 4.2):
+// - Main thread, PostUpdate: count game ticks; make sure draw3d's delegation (flag 0x4000) is registered (the game
+//   clears delegations on every map init). Only the main thread ever touches the delegation registry.
+// - Main thread, inside PhyreScene_render (the 0x4000 delegation, once per rendered frame, after the world is
+//   recorded and after fps-unlock's interpolation): snapshot the camera, rent a packet, run every frame source into it,
+//   resolve anchors, queue the render callback (0x2c command) with the packet. Nothing to draw: nothing queued.
+// - Render thread, the 0x2c callback (one frame later, in stream order, with the world's colour and depth bound):
+//   draw the packet through draw3d's own D3D11 interop, restore every state, free the packet.
+// Every address: Game/GameAddresses.Pure.cs.
+
+using System.Numerics;
+using Xertrov.Draw3D.Api;
+using Xertrov.Draw3D.Frame;
+using Xertrov.Draw3D.Game;
+using Xertrov.Draw3D.Maths;
+using Xertrov.Draw3D.Render;
 
 namespace Xertrov.Draw3D;
 
 /// <summary>The draw3d module. Its full type name is permanent: Fahrenheit keys settings and the lang folder on it,
 ///     and consumers find it with <c>FhModuleHandle&lt;Draw3DModule&gt;</c>.</summary>
 [FhLoad(FhGameId.FFX)]
-public sealed unsafe partial class Draw3DModule : FhModule {
+public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
+    private const uint MAGIC = 0xD3D3D3D3;
+
+    private static Draw3DModule? _self;
+
+    private readonly Draw3DSettings? _settings;
+    private readonly string? _settings_error;
+    private readonly FrameBuilder _builder = new();
+    private readonly PacketPool _pool = new();
+    private readonly Backend _backend = new();
+    private readonly GameMemory _mem = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+
+    private volatile Draw3DStatus _status = Draw3DStatus.Starting;
+    private volatile string? _status_reason;
+    private volatile SnapshotCamera _camera = SnapshotCamera.None;
+    private long _frame;                 // rendered frames (delegation calls)
+    private int _ticks;                  // game updates since the last build (PostUpdate, main thread)
+    private double _last_frame_s;
+    private long _registered, _queue_failures, _faults, _render_faults, _rendered;
+    private volatile bool _render_broken;
+    private uint* _magic_block;
+    private bool _enabled = true;
+    private IDraw3DContext? _demo;
+
+    public Draw3DModule() {
+        _self = this;
+        try { _settings = new Draw3DSettings(); }
+        catch (Exception e) { _settings_error = e.Message; }
+    }
+
+    // ---- IDraw3D ----
+    public int ApiMajor => ApiVersion.Major;
+    public int ApiMinor => ApiVersion.Minor;
+    public Draw3DStatus Status => _status;
+    public string? StatusReason => _status_reason;
+    public IDraw3DCamera Camera => _camera;
+
+    public IDraw3DContext CreateContext(string owner, string modFolder) => _builder.CreateContext(owner, modFolder);
+
+    // ---- lifecycle ----
     public override bool init(FhModContext mod_context, FileStream global_state_file) {
-        _logger.Info($"xertrov.draw3d {mod_context.Manifest.Version}");
+        _enabled = _settings?.enabled.get() ?? true;
+        _builder.Log = msg => _logger.Warning(msg);
+        _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
+        int jitted = PreJit.All(typeof(Draw3DModule).Assembly);
+        _magic_block = (uint*)NativeMemory.AllocZeroed(8);
+        _magic_block[0] = MAGIC;
+        FhApi.Events.Common.GameLoop.PostUpdate.subscribe(_ => on_post_update());
+        if (_settings?.dev_demo.get() == true) {
+            _demo = CreateContext("draw3d demo", mod_context.Paths.ModDir.FullName);
+            _demo.AddFrameSource(DemoScene.Draw, int.MaxValue);
+        }
+        if (!_enabled) {
+            _status = Draw3DStatus.Disabled;
+            _status_reason = "disabled in the settings";
+        }
+        _logger.Info($"xertrov.draw3d {mod_context.Manifest.Version}: api {ApiVersion.Major}.{ApiVersion.Minor}, pre-JIT {jitted} methods"
+                     + (_settings_error != null ? $"; settings unavailable: {_settings_error}" : "") + (_enabled ? "" : "; disabled"));
         return true;
+    }
+
+    // ---- main thread: game updates ----
+    private void on_post_update() {
+        _ticks++;
+        if (!_enabled) { return; }
+        try {
+            if (!Delegations.Present(GameAddresses.G_DELEGATION_HELPER, GameAddresses.G_DELEGATION_MUTEX, DelegationFn)) {
+                Delegations.Register(GameAddresses.REGISTER_DELEGATION, _magic_block, 8, GameAddresses.FLAG_WORLD, DelegationFn);
+                _registered++;
+                if (_registered <= 3 || _registered % 100 == 0) { _logger.Info($"delegation registered (#{_registered})"); }
+            }
+        } catch (Exception e) {
+            if (_faults++ < 3) { _logger.Error($"registration: {e.Message}"); }
+        }
+    }
+
+    private static nint DelegationFn => (nint)(delegate* unmanaged[Cdecl]<uint*, void>)&on_delegation;
+    private static nint RenderFn => (nint)(delegate* unmanaged[Cdecl]<nint*, void>)&on_render;
+
+    // ---- main thread: once per rendered frame, inside PhyreScene_render (delegation mutex held) ----
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void on_delegation(uint* data) {
+        Draw3DModule? self = _self;
+        if (self == null || data == null || *data != MAGIC) { return; }
+        try { self.frame(); }
+        catch (Exception e) { self.delegation_fault(e); }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void delegation_fault(Exception e) {
+        if (_faults++ < 3) { _logger.Error($"frame: {e}"); }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void frame() {
+        long f = ++_frame;
+        _pool.ReclaimStale(f);
+        nint scene = _mem.Pointer(GameAddresses.G_PHYRE_SCENE + Base.Address);
+        if (scene == 0) { return; }
+        nint renderer = _mem.Pointer(scene + GameAddresses.SCENE_RENDERER);
+        nint camera = _mem.Pointer(scene + GameAddresses.SCENE_CAMERA);
+        if (renderer == 0 || camera == 0) { return; }
+        SnapshotCamera cam = read_camera(camera, f);
+        _camera = cam;
+        if (_render_broken || !_builder.HasWork || !cam.IsValid) { _ticks = 0; return; }
+        build_and_queue(renderer, cam, f);
+    }
+
+    private SnapshotCamera read_camera(nint camera, long f) {
+        nint b = Base.Address;
+        Matrix4x4 vp = *(Matrix4x4*)(camera + GameAddresses.CAM_VP);
+        float near = *(float*)(camera + GameAddresses.CAM_NEAR), far = *(float*)(camera + GameAddresses.CAM_FAR);
+        float aspect = *(float*)(camera + GameAddresses.CAM_ASPECT), fov = *(float*)(camera + GameAddresses.CAM_FOV);
+        Vector2 target = Targets.SceneTargetSize();
+        SceneKind kind = Targets.Kind(_mem.Byte(b + GameAddresses.G_SCENE_3D), (sbyte)_mem.Byte(b + GameAddresses.G_BTL_STATUS));
+        CameraSnapshot s = CameraSnapshot.From(vp, target, kind, f, near, far, fov, aspect);
+        return new SnapshotCamera(s, Targets.OutputRect(*(float*)(b + GameAddresses.G_OUTPUT_ASPECT)));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void build_and_queue(nint renderer, SnapshotCamera cam, long f) {
+        double now = _clock.Elapsed.TotalSeconds;
+        float dt = _last_frame_s > 0 ? (float)(now - _last_frame_s) : 0f;
+        _last_frame_s = now;
+        var info = new FrameInfo(_ticks > 0, _ticks, dt);
+        _ticks = 0;
+        FramePacket p = _pool.Rent();
+        p.Camera = cam.Snapshot;
+        p.Time = (float)(now % 3600.0);
+        p.Update = f;
+        _builder.Build(p, cam, info);
+        if (p.ItemCount == 0) { _pool.Unused(p); return; }
+        resolve_anchors(p);
+        queue(renderer, p, f);
+    }
+
+    private void resolve_anchors(FramePacket p) {
+        if (p.AnchorCount == 0) { return; }
+        nint b = Base.Address;
+        sbyte btl = (sbyte)_mem.Byte(b + GameAddresses.G_BTL_STATUS);
+        var tables = new ActorTables(
+            PlayerActor: _mem.Pointer(b + GameAddresses.G_PLAYER_ACTOR),
+            FieldActors: _mem.Pointer(b + GameAddresses.G_ACTORS),
+            FieldActorCount: 128,
+            BattleChrs: _mem.Pointer(b + GameAddresses.G_BTL_CHR_TOP),
+            InBattle: btl is 1 or 2);
+        AnchorResolver.Resolve(_mem, tables, p.Anchors.AsSpan(0, p.AnchorCount), p.AnchorPositions);
+    }
+
+    private void queue(nint renderer, FramePacket p, long f) {
+        GCHandle h = GCHandle.Alloc(p);
+        var queue_callback = (delegate* unmanaged[Thiscall]<nint, nint, nint, int>)(Base.Address + GameAddresses.QUEUE_CALLBACK);
+        int rc = queue_callback(renderer, RenderFn, GCHandle.ToIntPtr(h));
+        if (rc != 0) {
+            h.Free();
+            _pool.Unused(p);
+            _queue_failures++;
+            return;
+        }
+        _pool.Queued(p, f);
+    }
+
+    // ---- render thread: the 0x2c callback ----
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void on_render(nint* arg) {
+        Draw3DModule? self = _self;
+        if (self == null || arg == null || arg[1] == 0) { return; }
+        GCHandle h = GCHandle.FromIntPtr(arg[1]);
+        var p = h.Target as FramePacket;
+        h.Free();
+        if (p == null) { return; }
+        try { self.render(arg[0], p); }
+        catch (Exception e) { self.render_fault(e); }
+        finally { self._pool.Rendered(p); }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void render(nint ri, FramePacket p) {
+        if (_render_broken) { return; }
+        if (!_backend.Ready) { first_render(ri); }
+        _backend.Draw(p);
+        _rendered++;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void first_render(nint ri) {
+        void* device = *(void**)(ri + GameAddresses.RI_DEVICE);
+        void* context = *(void**)(ri + GameAddresses.RI_CONTEXT);
+        if (device == null || context == null) { throw new InvalidOperationException("no D3D11 device in g_RenderInterface"); }
+        _backend.Init(device, context);
+        _status = Draw3DStatus.Ready;
+        _logger.Info(_backend.FirstLog ?? "backend ready");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void render_fault(Exception e) {
+        _render_broken = true;
+        _render_faults++;
+        _status = Draw3DStatus.Unavailable;
+        _status_reason = $"render error: {e.GetType().Name}: {e.Message}";
+        _logger.Error($"render: disabled for this session after {e}");
+    }
+
+    // ---- settings ----
+    private sealed class Draw3DSettings : FhSettingProvider<Draw3DModule> {
+        public readonly FhSettingToggle enabled = new("enabled", true);
+        public readonly FhSettingNumber<int> max_vertices = new("limits.max_vertices", RecorderLimits.Default.MaxVertices, 4096, 4_194_304, 4096);
+        public readonly FhSettingToggle debug_hud = new("debug.hud", false);
+        public readonly FhSettingToggle dev_demo = new("dev.demo", false);
+
+        protected override IEnumerable<FhSetting> get() => [enabled, max_vertices, debug_hud, dev_demo];
     }
 }

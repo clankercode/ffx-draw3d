@@ -23,4 +23,7 @@
         <!-- public API members are documented; game-side internals are not. CA1416: Windows-only calls, by design. -->
         <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
     </PropertyGroup>
+    <ItemGroup>
+        <None Include="settings.tiers.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
 </Project>

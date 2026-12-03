@@ -106,4 +106,14 @@ public class CameraMathTests {
         var t = CameraSnapshot.From(GameVp(EYE, TARGET), new Vector2(1920, 1080), SceneKind.Field3D, 1, 1, 2000, 0.8f, 1.7f);
         Assert.True(t.IsValid);
     }
+
+    [Theory]
+    [InlineData(50f)]
+    [InlineData(30f)]
+    [InlineData(70f)]
+    public void focal_y_is_the_projection_scale(float fovYDeg) {
+        Matrix4x4 vp = CameraMath.D3dViewProjection(GameVp(new Vector3(5, -30, -80), new Vector3(-20, -10, 30), fovYDeg));
+        Assert.True(CameraMath.TryEyeAndForward(vp, out Vector3 eye, out Vector3 fwd));
+        Assert.Equal(1f / MathF.Tan(fovYDeg * MathF.PI / 360f), CameraMath.FocalY(vp, eye, fwd), 3);
+    }
 }
