@@ -38,10 +38,11 @@ public readonly record struct DrawStyle {
     ///     way to the centre: a glow).</summary>
     public float Softness { get; init; }
     /// <summary>With <see cref="SizeMode.World"/>: the smallest on-screen size in pixels (a far mote never vanishes);
-    ///     0 or less = none. Applies to billboards, points and line widths.</summary>
+    ///     0 or less = none. Applies to billboards, points and line widths. Real target pixels, unlike the 1080-line
+    ///     pixels of <see cref="Thickness"/> and label sizes: scale by <c>Camera.TargetSize.Y / 1080</c> to match them.</summary>
     public float MinPixels { get; init; }
     /// <summary>With <see cref="SizeMode.World"/>: the largest on-screen size in pixels (a near mote never swells);
-    ///     0 or less = none.</summary>
+    ///     0 or less = none. Real target pixels, like <see cref="MinPixels"/>.</summary>
     public float MaxPixels { get; init; }
     /// <summary>The style everything starts with (equal to <c>default</c>).</summary>
     public static DrawStyle Default => default;

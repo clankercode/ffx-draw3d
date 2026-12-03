@@ -150,6 +150,12 @@ important fields: `Color`, `Thickness` with `Size` (`SizeMode.Pixels` or `SizeMo
 `Layer`, `Lighting`, `Texture`, `XRayAlpha`, `Softness` (points), `MinPixels`/`MaxPixels` (world sizes on screen).
 `PushStyle`/`PopStyle` set the style of calls that take none; `PushTransform`/`PopTransform` transform positions.
 
+Two kinds of pixel: `Thickness` in `SizeMode.Pixels`, a label's `SizePx` and `LiftPx`, and the sizes `MeasureLabel`
+and `MeasureText` return are **draw3d pixels**, given for a 1080-line target and scaled by the target's height / 1080,
+so they look the same at any resolution. `MinPixels`/`MaxPixels` are **real target pixels**, not scaled: the clamp
+compares the size actually drawn. To keep a clamp the same at every resolution, scale it yourself:
+`MinPixels = 2 * _d3.Camera.TargetSize.Y / 1080f`.
+
 ## 5. Markers, labels and text
 
 A marker is a ground ring, a pillar and a floating diamond, gently pulsing:
@@ -237,7 +243,8 @@ f.PopAnchor();
   lit look; volumes (`VolumeBox`, ...) are a translucent fill plus edges.
 - Points and billboards: `Point`, `Points(span)` (round, `Softness` for a soft edge), `Billboard`,
   `Billboards(span)` (many camera-facing squares in one draw, each with its own size, colour and rotation).
-  `MinPixels`/`MaxPixels` keep world-size motes from vanishing far away or swelling up close.
+  `MinPixels`/`MaxPixels` keep world-size motes from vanishing far away or swelling up close; they are real target
+  pixels, not 1080-line draw3d pixels (section 4).
 
 ## 7. Depth and x-ray
 
