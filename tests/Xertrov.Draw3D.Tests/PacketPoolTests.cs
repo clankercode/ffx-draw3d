@@ -1,0 +1,184 @@
+using System.Numerics;
+using Xertrov.Draw3D.Api;
+using Xertrov.Draw3D.Frame;
+using Xunit;
+
+namespace Xertrov.Draw3D.Tests;
+
+public class PacketPoolTests {
+    [Fact]
+    public void queued_packet_is_never_rented() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 1);
+        FramePacket b = pool.Rent();
+        Assert.NotSame(a, b);
+        pool.Queued(b, 2);
+        FramePacket c = pool.Rent();
+        Assert.NotSame(a, c);
+        Assert.NotSame(b, c);
+        Assert.Equal(3, pool.Count);
+        pool.Rendered(a);
+        pool.Unused(c);
+        FramePacket d = pool.Rent();
+        Assert.True(ReferenceEquals(d, a) || ReferenceEquals(d, c));
+        Assert.Equal(3, pool.Count);
+    }
+
+    [Fact]
+    public void rent_resets_the_packet() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        a.LineCount = 8;
+        a.ItemCount = 1;
+        long serial = a.Serial;
+        pool.Unused(a);
+        FramePacket b = pool.Rent();
+        Assert.Same(a, b);
+        Assert.Equal(0, b.TotalVertices);
+        Assert.Equal(0, b.ItemCount);
+        Assert.True(b.Serial > serial);
+    }
+
+    [Fact]
+    public void rendered_packet_is_reused_without_allocating() {
+        var pool = new PacketPool();
+        void Cycle(long f) {
+            FramePacket p = pool.Rent();
+            pool.Queued(p, f);
+            pool.Rendered(p);
+        }
+        Cycle(0);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 1; i <= 100; i++) { Cycle(i); }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(1, pool.Count);
+    }
+
+    [Fact]
+    public void stale_queued_packet_is_reclaimed() {
+        var pool = new PacketPool();
+        FramePacket a = pool.Rent();
+        pool.Queued(a, 10);
+        pool.ReclaimStale(12);
+        Assert.Equal(PacketState.Queued, pool.StateOf(a));
+        pool.ReclaimStale(10 + PacketPool.STALE_FRAMES);
+        Assert.Equal(PacketState.Free, pool.StateOf(a));
+        Assert.Equal(1, pool.Reclaimed);
+        // a late callback for a reclaimed packet is counted, not trusted
+        pool.Rendered(a);
+        Assert.Equal(1, pool.Strays);
+    }
+
+    [Fact]
+    public void foreign_packet_is_refused() {
+        var pool = new PacketPool();
+        Assert.Throws<InvalidOperationException>(() => pool.Queued(new FramePacket(), 0));
+    }
+
+    [Fact]
+    public void concurrent_build_and_render_never_tear() {
+        var pool = new PacketPool();
+        var queue = new System.Collections.Concurrent.BlockingCollection<(FramePacket p, long expect)>(4);
+        Exception? error = null;
+        int checkedCount = 0;
+        var render = new Thread(() => {
+            try {
+                foreach ((FramePacket p, long expect) in queue.GetConsumingEnumerable()) {
+                    if (p.Update != expect || pool.StateOf(p) != PacketState.Queued) {
+                        throw new InvalidOperationException($"torn packet: {p.Update} != {expect}");
+                    }
+                    Thread.SpinWait(50);
+                    if (p.Update != expect) { throw new InvalidOperationException("written while queued"); }
+                    pool.Rendered(p);
+                    checkedCount++;
+                }
+            } catch (Exception ex) { error = ex; }
+        });
+        render.Start();
+        for (long i = 0; i < 10_000 && error == null; i++) {
+            FramePacket p = pool.Rent();
+            p.Update = i;
+            pool.Queued(p, i);
+            queue.Add((p, i));
+        }
+        queue.CompleteAdding();
+        render.Join();
+        Assert.Null(error);
+        Assert.Equal(10_000, checkedCount);
+        Assert.InRange(pool.Count, 1, 6);
+    }
+}
+
+public class BatchingTests {
+    private static DrawItem Item(Layer layer, BlendMode blend, Vector3 centre, int seq, DepthPass pass = DepthPass.Normal,
+                                 int order = 0, int anchor = -1, ShaderKind shader = ShaderKind.Color) => new() {
+        Key = new PipelineKey(layer, DepthMode.Test, pass, blend, CullMode.None, StreamKind.Lines, shader),
+        Count = 1, Texture = -1, Mesh = -1, Anchor = anchor, Centre = centre, Sequence = seq, Order = order, Tint = Color4.White,
+    };
+
+    private static int[] Order(FramePacket p, Layer layer, Vector3 eye, params Vector3[] anchors) {
+        var order = new int[p.ItemCount];
+        var dist = new float[p.ItemCount];
+        int n = Batching.Order(p, layer, eye, anchors, order, dist);
+        return order[..n];
+    }
+
+    private static FramePacket Packet(params DrawItem[] items) {
+        var p = new FramePacket();
+        FramePacket.Grow(ref p.Items, items.Length);
+        items.CopyTo(p.Items, 0);
+        p.ItemCount = items.Length;
+        return p;
+    }
+
+    [Fact]
+    public void sort_orders_layers_then_passes_then_back_to_front() {
+        FramePacket p = Packet(
+            Item(Layer.World, BlendMode.Alpha, new Vector3(0, 0, 1), 0),          // near transparent
+            Item(Layer.World, BlendMode.Opaque, new Vector3(0, 0, 50), 1),        // opaque
+            Item(Layer.AfterPost, BlendMode.Alpha, new Vector3(0, 0, 5), 2),      // other layer
+            Item(Layer.World, BlendMode.Alpha, new Vector3(0, 0, 30), 3),         // far transparent
+            Item(Layer.World, BlendMode.Alpha, new Vector3(0, 0, 9), 4, DepthPass.Hidden));
+        Assert.Equal([1, 4, 3, 0], Order(p, Layer.World, Vector3.Zero));
+        Assert.Equal([2], Order(p, Layer.AfterPost, Vector3.Zero));
+    }
+
+    [Fact]
+    public void opaque_items_keep_source_order_then_group_by_state() {
+        FramePacket p = Packet(
+            Item(Layer.World, BlendMode.Opaque, Vector3.Zero, 0, order: 1),
+            Item(Layer.World, BlendMode.Opaque, Vector3.Zero, 1, order: 0, shader: ShaderKind.Lit),
+            Item(Layer.World, BlendMode.Opaque, Vector3.Zero, 2, order: 0, shader: ShaderKind.Color),
+            Item(Layer.World, BlendMode.Opaque, Vector3.Zero, 3, order: 0, shader: ShaderKind.Lit));
+        Assert.Equal([2, 1, 3, 0], Order(p, Layer.World, Vector3.Zero));
+    }
+
+    [Fact]
+    public void anchored_items_sort_by_resolved_position_and_absent_anchors_are_skipped() {
+        FramePacket p = Packet(
+            Item(Layer.World, BlendMode.Alpha, Vector3.Zero, 0, anchor: 0),
+            Item(Layer.World, BlendMode.Alpha, new Vector3(0, 0, 20), 1),
+            Item(Layer.World, BlendMode.Alpha, Vector3.Zero, 2, anchor: 1));
+        Vector3 eye = Vector3.Zero;
+        // anchor 0 is 100 away: drawn first (farthest); anchor 1 is missing (NaN): skipped
+        Assert.Equal([0, 1], Order(p, Layer.World, eye, new Vector3(0, 0, 100), new Vector3(float.NaN, 0, 0)));
+    }
+
+    [Fact]
+    public void ordering_does_not_allocate() {
+        var items = new DrawItem[200];
+        for (int i = 0; i < items.Length; i++) {
+            items[i] = Item(i % 2 == 0 ? Layer.World : Layer.AfterPost, i % 3 == 0 ? BlendMode.Opaque : BlendMode.Alpha,
+                            new Vector3(i, 0, 0), i);
+        }
+        FramePacket p = Packet(items);
+        var order = new int[200];
+        var dist = new float[200];
+        Batching.Order(p, Layer.World, Vector3.Zero, [], order, dist);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Batching.Order(p, Layer.World, Vector3.Zero, [], order, dist);
+        Batching.Order(p, Layer.AfterPost, Vector3.Zero, [], order, dist);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+}
