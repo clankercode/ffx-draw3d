@@ -33,6 +33,7 @@ by the scenery in front of them.*
   | The sample mod (marker, tag, beacons) in a field | 13 / 436 | 0.04–0.06 ms | under 0.1 ms |
   | The demo scene in a field | 47 / 4 924 | 0.40–0.48 ms | 0.09–0.12 ms |
   | The demo scene in a battle | 137 / 7 932 | 0.77 ms | 0.12 ms |
+  | Stress test: 10 000 lines and 1 000 shapes | 681 / 116 556 | 1.6–2.3 ms | 0.35–0.58 ms |
 
   The game kept its 60 fps in every case. Most of the demo's build time is its own geometry (spheres, spirals,
   grids); a mod pays for what it draws.
@@ -78,6 +79,7 @@ setting's id.
 | **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, and one line per mod with its drawing time. | Off | At once |
 | **Vertex limit per frame** `limits.max_vertices` | The most vertices all mods together may draw in one frame (4 per line or text character, 3 per triangle). Beyond it, further drawings are skipped for that frame and counted in the readout. | 262 144 | Restart |
 | **Demo scene (dev)** `dev.demo` | One of each kind of drawing around the player, for testing and screenshots. | Off | Restart |
+| **Stress scene (dev)** `dev.stress` | 10 000 lines and 1 000 shapes around the player, to measure draw3d's cost in the debug readout. | Off | Restart |
 
 Fahrenheit saves the settings in `config/global/xertrov.draw3d/Xertrov.Draw3D.Draw3DModule.json` inside its
 installation folder.
