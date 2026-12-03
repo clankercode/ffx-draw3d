@@ -138,6 +138,9 @@ _context.AddFrameSource(f => f.Marker(Anchor.Player(), new MarkerStyle { Color =
 The reference is [docs/api.md](docs/api.md). Every example in it comes from the sample mod in
 [samples/](samples/Xertrov.Draw3D.Sample), which uses only the public API and still runs when draw3d is not installed.
 The API follows semantic versioning: within 1.x it only grows, and a snapshot test keeps it that way.
+If you write your own D3D11 code inside the game, [docs/modding-notes.md](docs/modding-notes.md) has what draw3d learned
+about the render thread, the passes after the world, MSAA, the x86 JIT trap and GPU timing. [docs/proof.md](docs/proof.md)
+lists what has been checked live.
 
 ## Licence
 
