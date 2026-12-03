@@ -22,3 +22,6 @@ change.
 - The game-space constants class is `GameSpace` (`GameSpace.Up`, `GameSpace.GroundDepthBias`); it was `Draw3D`,
   which collided with the `Xertrov.Draw3D` namespace in consumers' code.
 - The sample mod `xertrov.draw3d-sample` and `docs/api.md`, whose code blocks are the sample's source.
+- `Beam(from, to, width, fromColor, toColor, style)`: a camera-facing strip with a colour gradient (glows with
+  additive blend and `Softness`). `DrawStyle.Softness` now also fades lines and beams across their width.
+- Fixed: `Lines(span)` drew each line in its first vertex's colour; it now shades to the second's.

@@ -529,11 +529,93 @@ public class RecorderTests {
     public void soft_points_carry_their_softness() {
         (Recorder r, FramePacket p) = New();
         r.Point(A, new DrawStyle { Thickness = 8, Softness = 0.5f });
-        Assert.Equal(0.5f, BitConverter.UInt32BitsToSingle(p.Items[0].Param));
+        Assert.Equal(0.5f, p.Items[0].Softness);
         r.Point(B, new DrawStyle { Thickness = 8 });
-        Assert.Equal(0f, BitConverter.UInt32BitsToSingle(p.Items[1].Param));
+        Assert.Equal(0f, p.Items[1].Softness);
         r.Point(B, new DrawStyle { Thickness = 8, Softness = 3 });
-        Assert.Equal(1f, BitConverter.UInt32BitsToSingle(p.Items[2].Param));
+        Assert.Equal(1f, p.Items[2].Softness);
+        r.Point(B, new DrawStyle { Thickness = 8, Softness = float.NaN });
+        Assert.Equal(0f, p.Items[3].Softness);
+    }
+
+    [Fact]
+    public void lines_carry_softness_and_it_splits_items() {
+        (Recorder r, FramePacket p) = New();
+        r.Line(A, B, new DrawStyle { Softness = 0.6f });
+        r.Line(A, B, new DrawStyle { Softness = 0.6f });
+        Assert.Equal(1, p.ItemCount);                                   // same softness: merged
+        Assert.Equal(0.6f, p.Items[0].Softness);
+        r.Line(A, B);
+        Assert.Equal(2, p.ItemCount);                                   // crisp line: its own item
+        Assert.Equal(0f, p.Items[1].Softness);
+        r.Box(A, B, new DrawStyle { Softness = 0.6f });
+        Assert.Equal(0f, p.Items[2].Softness);                          // only lines and points use it
+    }
+
+    [Fact]
+    public void lines_span_takes_each_end_colour() {
+        (Recorder r, FramePacket p) = New();
+        r.Lines([new LineVertex { Position = A, Color = Color4.Red }, new LineVertex { Position = B, Color = Color4.Blue }],
+                DrawStyle.Of(Color4.White));
+        Assert.Equal(4, p.LineCount);
+        Assert.All(p.Lines[..4].Where(v => v.P == A), v => Assert.Equal(Color4.Red.ToRgba8(), v.Rgba));
+        Assert.All(p.Lines[..4].Where(v => v.P == B), v => Assert.Equal(Color4.Blue.ToRgba8(), v.Rgba));
+    }
+
+    [Fact]
+    public void beam_shades_from_end_to_end_in_world_width() {
+        (Recorder r, FramePacket p) = New();
+        r.Beam(A, B, 3, Color4.Red, Color4.Blue, default);
+        Assert.Equal(1, p.ItemCount);
+        Assert.Equal(4, p.LineCount);
+        Assert.Equal(2, p.Lines[..4].Count(v => v.P == A));
+        Assert.All(p.Lines[..4].Where(v => v.P == A), v => Assert.Equal(Color4.Red.ToRgba8(), v.Rgba));
+        Assert.All(p.Lines[..4].Where(v => v.P == B), v => Assert.Equal(Color4.Blue.ToRgba8(), v.Rgba));
+        Assert.All(p.Lines[..4], v => Assert.Equal(-3f, v.Width));       // world units, whatever the style says
+        Assert.Equal(Vector3.Zero, p.Items[0].Plane);                      // camera-facing, not in a plane
+        Assert.Equal(BlendMode.Alpha, p.Items[0].Key.Blend);              // the style's blend
+    }
+
+    [Fact]
+    public void beam_style_colour_multiplies_both_ends_and_style_applies() {
+        (Recorder r, FramePacket p) = New();
+        var style = new DrawStyle {
+            Color = Color4.Rgba(1, 1, 1, 0.5f), Thickness = 9, Size = SizeMode.Pixels, Blend = BlendMode.Additive,
+            Softness = 0.7f, MinPixels = 2, MaxPixels = 40,
+        };
+        r.Beam(A, B, 3, Color4.Red, Color4.Blue, style);
+        Assert.All(p.Lines[..4].Where(v => v.P == A), v => Assert.Equal(Color4.Red.WithAlpha(0.5f).ToRgba8(), v.Rgba));
+        Assert.All(p.Lines[..4].Where(v => v.P == B), v => Assert.Equal(Color4.Blue.WithAlpha(0.5f).ToRgba8(), v.Rgba));
+        Assert.All(p.Lines[..4], v => Assert.Equal(-3f, v.Width));
+        Assert.Equal(BlendMode.Additive, p.Items[0].Key.Blend);
+        Assert.Equal(0.7f, p.Items[0].Softness);
+        Assert.Equal(new Vector2(2, 40), p.Items[0].PixelClamp);         // world width: the pixel limits apply
+    }
+
+    [Fact]
+    public void beams_merge_and_bad_beams_are_rejected() {
+        (Recorder r, FramePacket p) = New();
+        r.Beam(A, B, 3, Color4.Red, Color4.Blue, default);
+        r.Beam(B, A, 1, Color4.Green, Color4.Cyan, default);
+        Assert.Equal(1, p.ItemCount);                                     // one draw for many beams
+        Assert.Equal(8, p.LineCount);
+        r.Beam(A, A, 3, Color4.Red, Color4.Blue, default);
+        r.Beam(A, B, 0, Color4.Red, Color4.Blue, default);
+        r.Beam(A, B, float.NaN, Color4.Red, Color4.Blue, default);
+        r.Beam(new Vector3(float.PositiveInfinity, 0, 0), B, 3, Color4.Red, Color4.Blue, default);
+        Assert.Equal(8, p.LineCount);
+        Assert.Equal(4, p.Rejected);
+    }
+
+    [Fact]
+    public void beam_in_an_anchor_scope_is_anchored() {
+        (Recorder r, FramePacket p) = New();
+        r.PushAnchor(Anchor.Player(new Vector3(0, -5, 0)));
+        r.Beam(Vector3.Zero, GameSpace.Up * 40, 4, Color4.Cyan, Color4.Cyan.WithAlpha(0), default);
+        r.PopAnchor();
+        Assert.Equal(1, p.AnchorCount);
+        Assert.All(p.Lines[..4], v => Assert.Equal(0f, v.Anchor));
+        Assert.Equal(2, p.Lines[..4].Count(v => v.P == new Vector3(0, -5, 0)));
     }
 
     [Fact]

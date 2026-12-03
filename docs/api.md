@@ -187,8 +187,12 @@ f.Arrow(new Vector3(0, -1, 75), new Vector3(0, -1, 90), 5, DrawStyle.Of(Color4.Y
 f.PopAnchor();
 ```
 
-- Lines: `Line`, `Polyline`, `Lines(span)` (many independent lines, one draw), `Path` (dashes; `DashStyle` with a
-  gap and an `Offset` that marches the dashes when you grow it), `Arrow`.
+- Lines: `Line`, `Polyline`, `Lines(span)` (many independent lines, one draw, each shading from its first colour to
+  its second), `Path` (dashes; `DashStyle` with a gap and an `Offset` that marches the dashes when you grow it),
+  `Arrow`. `Softness` fades a line across its width.
+- Beams: `Beam(from, to, width, fromColor, toColor)`, a world-width strip that turns about its axis to face the
+  camera and shades from one colour to the other; with `Blend = Additive` and `Softness = 1` it glows. Many beams
+  with one style are one draw.
 - Wire shapes: `WireBox`, `WireSphere`, `WireCircle`, `WireArc`, `WireCylinder`, `Axes`, `Grid`.
 - Ground shapes (drawn on the floor without flicker): `Ring`, `Disc`, `Sector`, `Grid` with an up normal. World-width
   ground bands are widened within their plane, so they lie flat on the floor at any angle.

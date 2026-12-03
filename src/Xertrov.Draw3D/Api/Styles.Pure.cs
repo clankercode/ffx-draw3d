@@ -34,8 +34,8 @@ public readonly record struct DrawStyle {
     /// <summary>With <see cref="DepthMode.XRay"/>: the opacity of the parts hidden behind the world, 0 to 1; null = 0.4.
     ///     The hidden parts are drawn solid (no dashes or stipple), only fainter.</summary>
     public float? XRayAlpha { get; init; }
-    /// <summary>Points: how far in from the edge the fade starts, 0 (a crisp disc) to 1 (soft all the way to the
-    ///     centre).</summary>
+    /// <summary>Points, lines and beams: how far in from the edge the fade starts, 0 (a crisp edge) to 1 (soft all the
+    ///     way to the centre: a glow).</summary>
     public float Softness { get; init; }
     /// <summary>With <see cref="SizeMode.World"/>: the smallest on-screen size in pixels (a far mote never vanishes);
     ///     0 or less = none. Applies to billboards, points and line widths.</summary>

@@ -91,6 +91,8 @@ internal struct DrawItem {
     public Vector3 Plane;
     /// <summary>For world-size items: the on-screen size limits in pixels (min, max; 0 = none).</summary>
     public Vector2 PixelClamp;
+    /// <summary>Lines and points: how far in from the edge the fade starts, 0 (crisp) to 1 (from the centre).</summary>
+    public float Softness;
 }
 
 /// <summary>The fill levels of a packet, for rolling back a source that failed half way.</summary>

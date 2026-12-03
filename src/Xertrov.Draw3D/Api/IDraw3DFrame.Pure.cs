@@ -79,7 +79,17 @@ public interface IDraw3DFrame {
     void Grid(Vector3 centre, Vector3 normal, float cellSize, int cells);
     /// <inheritdoc cref="Grid(Vector3, Vector3, float, int)"/>
     void Grid(Vector3 centre, Vector3 normal, float cellSize, int cells, DrawStyle style);
-    /// <summary>Many independent lines at once: each pair of vertices is a line. No allocation.</summary>
+    /// <summary>A beam of light from <paramref name="from"/> to <paramref name="to"/>, <paramref name="width"/> world
+    ///     units wide: a strip that turns about its axis to face the camera, shading from
+    ///     <paramref name="fromColor"/> to <paramref name="toColor"/> (the style's colour multiplies both). The style's
+    ///     thickness and size mode are ignored; its blend, depth, <see cref="DrawStyle.Softness"/> (fade across the
+    ///     width) and <see cref="DrawStyle.MinPixels"/>/<see cref="DrawStyle.MaxPixels"/> apply. Many beams with one style
+    ///     are one draw.</summary>
+    void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor);
+    /// <inheritdoc cref="Beam(Vector3, Vector3, float, Color4, Color4)"/>
+    void Beam(Vector3 from, Vector3 to, float width, Color4 fromColor, Color4 toColor, DrawStyle style);
+    /// <summary>Many independent lines at once: each pair of vertices is a line, shading from the first vertex's colour
+    ///     to the second's. No allocation.</summary>
     void Lines(ReadOnlySpan<LineVertex> vertices);
     /// <inheritdoc cref="Lines(ReadOnlySpan{LineVertex})"/>
     void Lines(ReadOnlySpan<LineVertex> vertices, DrawStyle style);
