@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## [0.1.0] - 2026-12-04
 
-API 1.0 is not frozen until the first release; until then `tests/Xertrov.Draw3D.Tests/api-1.0.txt` records every
-change.
+First release. Needs Fahrenheit 1.0.0-alpha12 (FFX). API 1.0 is frozen from this release: within major 1 the API only
+grows, and `tests/Xertrov.Draw3D.Tests/api-1.0.txt` pins it. Live checks and what is not proven: `docs/proof.md`.
 
 - Project scaffold: build layout, module, tests, the x86 JIT check, the upstream-main compile check, CI.
 - Immediate-mode drawing (lines, paths, arrows, wire and solid shapes, ground shapes, markers, beacons, points,

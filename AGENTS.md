@@ -27,7 +27,7 @@ Lessons for other mod authors (render thread, state, the JIT trap) go in `docs/m
   lang folder and consumers' `FhModuleHandle<Draw3DModule>` depend on them).
 - The public API (`src/Xertrov.Draw3D/Api/`) is additive only within a major version: new types, members, enum
   values and overloads. Records have no positional constructor; styles are `readonly record struct`; never add an
-  optional parameter to an existing method (add an overload). `tests/.../api-1.N.txt` pins every released minor. Until 0.x ends (no release yet), `api-1.0.txt` may be rewritten with `D3_API_SNAPSHOT=write`; from the first release it is frozen.
+  optional parameter to an existing method (add an overload). `tests/.../api-1.N.txt` pins every released minor. `api-1.0.txt` has been frozen since the 0.1.0 release (2026-12-04): never rewrite it; a new minor writes its own `api-1.N.txt` with `D3_API_SNAPSHOT=write`.
 - No graphics or imaging type from fh.dll (`Windows.Win32.Graphics.*`, `Hexa.NET.DirectXTex`, `TerraFX`): upstream
   Fahrenheit replaces them. Every D3D11/DXGI/WIC call goes through `Interop/`. A test enforces it.
 - Render-thread and delegation code: small methods, `AggressiveOptimization`, pre-compiled in `init`, no allocation
