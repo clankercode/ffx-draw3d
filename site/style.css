@@ -125,7 +125,7 @@ code { color: var(--paper); overflow-wrap: anywhere; }
   [data-journey] .plate-media img { width: 100%; height: 100%; object-fit: contain; }
   [data-journey] .plate-media picture { aspect-ratio: var(--ar); }
   [data-journey] .plate-media figcaption { font-size: .68rem; }
-  [data-journey] .scene .plate-media { --ar: 1.8286; width: min(100%, calc((var(--sh) - 8 * var(--u) - 2.4rem) * var(--ar))); }
+  [data-journey] .scene .plate-media { --ar: 1.7778; width: min(100%, calc((var(--sh) - 8 * var(--u) - 2.4rem) * var(--ar))); }
   [data-journey] .scene .carousel { margin: 0; }
   [data-journey] .authors .author-body { display: grid; gap: calc(2 * var(--u)); }
   [data-journey] .authors .code-pair { margin-top: 0; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
@@ -163,7 +163,7 @@ code { color: var(--paper); overflow-wrap: anywhere; }
 .slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .slides::-webkit-scrollbar { display: none; }
 .slide { flex: 0 0 100%; scroll-snap-align: start; margin: 0; }
-.slide picture, .slide img { aspect-ratio: 1600 / 875; }
+.slide picture, .slide img { aspect-ratio: 16 / 9; }
 .slide img { object-fit: contain; background: #0b1016; }
 .slide figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0 0; border: 0; }
 .car-btn { position: absolute; top: calc(50% - 1.5rem); z-index: 4; width: 3rem; height: 3.5rem; display: grid; place-items: center; border: 1px solid var(--line); background: #000b; color: var(--paper); font: 1.9rem/1 var(--mono); cursor: pointer; }
