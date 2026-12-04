@@ -1,8 +1,12 @@
+# Publishes site/ (the promo page) to GitHub Pages at draw3d.ffx.xk.io whenever it changes on main.
 name: Pages
 
-# Manual only until GitHub Pages and the site's domain are set up; then restore the push trigger:
-#   push: { branches: [main], paths: ['site/**', '.github/workflows/pages.yml'] }
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

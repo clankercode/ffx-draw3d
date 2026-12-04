@@ -1,6 +1,7 @@
-# A tag v<version> (e.g. v1.0.0) builds Release, runs the tests, packages the mod and its sample as a player drops
-# them into Fahrenheit's mods/ folder, and publishes a GitHub Release whose notes are that version's CHANGELOG.md
-# section.
+# A tag v<version> (e.g. v0.1.0) builds Release, runs the tests, packages the mod and the sample mod as a player
+# drops them into Fahrenheit's mods/ folder, and publishes a GitHub Release whose notes are that version's
+# CHANGELOG.md section. The tagged commit must already have a green CI run (that run holds the x86 JIT check, which
+# a tag push does not repeat).
 name: Release
 
 on:
@@ -9,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   release:
@@ -31,6 +33,15 @@ jobs:
           if [ "$csproj_version" != "$VERSION" ]; then
             echo "::error::tag ${GITHUB_REF_NAME} but the csproj Version is $csproj_version"; exit 1
           fi
+      - name: The tagged commit has a green CI run (build, tests, x86 JIT check)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          result=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status completed --json conclusion \
+            --jq '[.[] | select(.conclusion == "success")] | length')
+          if [ "$result" -lt 1 ]; then
+            echo "::error::no successful CI run for $GITHUB_SHA: push the commit to a branch and let CI pass before tagging"; exit 1
+          fi
       - name: Release notes from CHANGELOG.md
         env:
           VERSION: ${{ steps.ver.outputs.version }}
@@ -44,6 +55,7 @@ jobs:
       - name: Package
         env:
           VERSION: ${{ steps.ver.outputs.version }}
+        # package.sh writes the mod zip and the sample mod's zip; the publish step uploads every zip it made
         run: scripts/package.sh "$VERSION"
       - name: Publish the GitHub Release
         env:
