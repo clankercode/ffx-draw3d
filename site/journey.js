@@ -100,7 +100,16 @@
     if (width) land(event.state?.journeyY ?? destination()?.index ?? 0);
   });
   window.addEventListener('hashchange', () => {
-    if (width && history.state?.journeyY == null) land(destination()?.index ?? 0);
+    if (!width || history.state?.journeyY != null) return;
+    // The browser scrolls to the fragment's layout position (the strip's top offset, not a panel) around this
+    // event, so land now and again after it has settled.
+    const index = destination()?.index ?? 0;
+    land(index);
+    requestAnimationFrame(() => requestAnimationFrame(() => land(index)));
+  });
+  window.addEventListener('scrollend', () => {
+    // Any resting position between panels at the top of the strip (for example y=141) is an anchor-scroll leftover.
+    if (width && window.scrollY % width && window.scrollY < width / 2 && location.hash) land(destination()?.index ?? 0);
   });
   window.addEventListener('focusin', event => {
     if (!width || navigating) return;
