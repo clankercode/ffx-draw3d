@@ -74,7 +74,8 @@ TGA and DDS images itself (JPEG and BMP through Windows' own decoder).
    and follow its [installation guide](https://github.com/fahrenheit-crew/fahrenheit/blob/main/docs/guides/guide-install.md).
 2. **Add draw3d.** Download `xertrov.draw3d.zip`. Start Fahrenheit's launcher (`fhstart`), choose **Mods > Install Mod** and pick the zip, then enable the mod in the list.
    By hand: copy the zip's `xertrov.draw3d` folder into the `mods` folder of your Fahrenheit installation.
-3. **Check the load order.** Keep draw3d above every mod that uses it. By hand: add a line `xertrov.draw3d` to
+3. **Check the load order.** In the launcher's mod list, keep draw3d **below** every mod that uses it: the launcher
+   loads its list from the bottom up. If you start `fhstage0.exe` yourself instead, add a line `xertrov.draw3d` to
    `mods/loadorder` (see [Load order](#load-order)).
 4. **Start the game** through Fahrenheit. To see draw3d at work without another mod, turn on its demo scene (below).
 
@@ -102,8 +103,9 @@ installation folder.
 
 ## Load order
 
-draw3d works with any load order, but list it **above** the mods that use it in `mods/loadorder`, so it is loaded
-when they look for it. With Widerscreen, either order works: draw3d hooks nothing Widerscreen hooks, and its
+draw3d works with any load order, but it should load before the mods that use it, so it is there when they look for
+it. In the launcher's mod list that means **below** them; the launcher writes `mods/loadorder` from the bottom of its
+list to the top each time you press Play. In the file itself, draw3d goes **above** them. With Widerscreen, either order works: draw3d hooks nothing Widerscreen hooks, and its
 drawings follow Widerscreen's wider or taller view by themselves.
 
 ```text
@@ -131,9 +133,12 @@ your.mod.using.draw3d
 ## Reporting a bug
 
 Please include your setup (resolution, screen mode, Windows or Linux with your Proton version), the mods you use
-with draw3d and your `mods/loadorder`, and the log: Fahrenheit writes a new folder into its `logs` folder each time
+with draw3d, your Fahrenheit version and your `mods/loadorder`, and the log: Fahrenheit writes a new folder into its `logs` folder each time
 the game starts; attach `Xertrov.Draw3D.Draw3DModule.log` from the newest one (its first line has the draw3d
 version), and `core.log` too if the game crashed. A screenshot with the debug readout on helps.
+
+After a crash, Fahrenheit also saves a crash log and a crash dump in its `crash` folder. Say that you have them, but do
+not attach them to a public issue: they may contain personal information.
 
 ## For mod authors
 

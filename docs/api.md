@@ -45,7 +45,8 @@ reference the release zip's `xertrov.draw3d.dll` with the same two lines (`Priva
 </ItemGroup>
 ```
 
-List `xertrov.draw3d` in `mods/loadorder` before your mod.
+List `xertrov.draw3d` in `mods/loadorder` before your mod (below it in the launcher's list, which is written to that
+file from the bottom up).
 
 ## 2. When draw3d is not installed
 
