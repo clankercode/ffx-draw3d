@@ -27,7 +27,7 @@ reference the release zip's `xertrov.draw3d.dll` with the same two lines (`Priva
     <AssemblyName>xertrov.draw3d-sample</AssemblyName>
     <AssemblyTitle>draw3d sample</AssemblyTitle>
     <Description>An example mod on draw3d's public API: a marker and label on the player, x-ray beacons on enemies, a retained ring and a camera readout.</Description>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>XertroV</Authors>
     <FhManifestFlags>NONE</FhManifestFlags>
     <RootNamespace>Xertrov.Draw3D.Sample</RootNamespace>

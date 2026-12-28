@@ -4,13 +4,13 @@
     "settings.enabled.name": "Enabled",
     "settings.enabled.desc": "Off: other mods' 3D drawings are not shown. The mods keep working.",
     "settings.limits.max_vertices.name": "Vertex limit per frame",
-    "settings.limits.max_vertices.desc": "The most vertices all mods together may draw in one frame. Drawings past it are skipped.",
+    "settings.limits.max_vertices.desc": "The most vertices all mods may draw in one frame. Applies at the next start.",
     "settings.debug.hud.name": "Debug readout",
     "settings.debug.hud.desc": "Shows draw3d's per-mod draw counts, dropped vertices and timings in a small window.",
     "settings.dev.demo.name": "Demo scene (dev)",
     "settings.dev.demo.desc": "Draws one of each primitive around the player, for testing. Applies at the next start.",
     "settings.dev.stress.name": "Stress scene (dev)",
-    "settings.dev.stress.desc": "For testing. Draws thousands of lines and shapes to measure draw3d's cost.",
+    "settings.dev.stress.desc": "For testing. Draws thousands of lines and shapes. Applies at the next start.",
     "settings.dev.state_check.name": "State check (dev)",
     "settings.dev.state_check.desc": "For testing. Logs a graphics state that draw3d did not put back. Slow."
 }
