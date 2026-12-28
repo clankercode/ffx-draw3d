@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] - 2026-12-28
+
+Needs Fahrenheit 1.1.0 and FINAL FANTASY X HD Remaster (Steam build 25501027). It does not run on Fahrenheit alpha12:
+keep version 0.1.0 there.
+
+- Built for Fahrenheit 1.1.0 (.NET 11). The public API stays 1.0; mods that use draw3d must be rebuilt for Fahrenheit
+  1.1.0 themselves.
+- Shorter help texts that fit the new F7 menu.
+- The download is now `xertrov.draw3d.zip`, laid out as Fahrenheit's distribution guide asks, so the mod manager's **Install Mod**
+  takes it as it is.
+- Fahrenheit 1.1.0 stores settings under new names, so values you changed under alpha12 are not
+  read: set them again once.
+
 ## [0.1.0] - 2026-12-04
 
 First release. Needs Fahrenheit 1.0.0-alpha12 (FFX). API 1.0 is frozen from this release: within major 1 the API only

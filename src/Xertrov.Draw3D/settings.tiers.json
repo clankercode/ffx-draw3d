@@ -2,11 +2,11 @@
     "version": 1,
     "default": "standard",
     "tiers": {
-        "Xertrov.Draw3D.Draw3DModule.enabled": "standard",
-        "Xertrov.Draw3D.Draw3DModule.limits.max_vertices": "advanced",
-        "Xertrov.Draw3D.Draw3DModule.debug.hud": "advanced",
-        "Xertrov.Draw3D.Draw3DModule.dev.demo": "dev",
-        "Xertrov.Draw3D.Draw3DModule.dev.stress": "dev",
-        "Xertrov.Draw3D.Draw3DModule.dev.state_check": "dev"
+        "Xertrov.Draw3D.Draw3DModule.settings.enabled": "standard",
+        "Xertrov.Draw3D.Draw3DModule.settings.limits.max_vertices": "advanced",
+        "Xertrov.Draw3D.Draw3DModule.settings.debug.hud": "advanced",
+        "Xertrov.Draw3D.Draw3DModule.settings.dev.demo": "dev",
+        "Xertrov.Draw3D.Draw3DModule.settings.dev.stress": "dev",
+        "Xertrov.Draw3D.Draw3DModule.settings.dev.state_check": "dev"
     }
 }

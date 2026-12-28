@@ -20,7 +20,7 @@ public class SampleSourceTests {
     [Fact]
     public void the_sample_project_is_the_designed_one() {
         string csproj = File.ReadAllText(Path.Combine(SampleDir, PROJECT + ".csproj"));
-        Assert.StartsWith("""<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">""", csproj);
+        Assert.StartsWith("""<Project Sdk="Fahrenheit.Sdk/1.1.0">""", csproj);
         Assert.Contains("<AssemblyName>xertrov.draw3d-sample</AssemblyName>", csproj);
         Assert.Contains("<Private>false</Private>", csproj);
         Assert.Contains("<ExcludeAssets>runtime;native</ExcludeAssets>", csproj);

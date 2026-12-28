@@ -27,7 +27,7 @@ reference the release zip's `xertrov.draw3d.dll` with the same two lines (`Priva
     <AssemblyName>xertrov.draw3d-sample</AssemblyName>
     <AssemblyTitle>draw3d sample</AssemblyTitle>
     <Description>An example mod on draw3d's public API: a marker and label on the player, x-ray beacons on enemies, a retained ring and a camera readout.</Description>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>XertroV</Authors>
     <FhManifestFlags>NONE</FhManifestFlags>
     <RootNamespace>Xertrov.Draw3D.Sample</RootNamespace>
@@ -45,7 +45,8 @@ reference the release zip's `xertrov.draw3d.dll` with the same two lines (`Priva
 </ItemGroup>
 ```
 
-List `xertrov.draw3d` in `mods/loadorder` before your mod.
+List `xertrov.draw3d` in `mods/loadorder` before your mod (below it in the launcher's list, which is written to that
+file from the bottom up).
 
 ## 2. When draw3d is not installed
 

@@ -1,6 +1,6 @@
 # xertrov.draw3d
 
-A standalone Fahrenheit mod for FINAL FANTASY X HD Remaster (Steam build 25501027, Fahrenheit alpha12) that lets
+A standalone Fahrenheit mod for FINAL FANTASY X HD Remaster (Steam build 25501027, Fahrenheit 1.1.0) that lets
 other mods draw 3D things in the game world: lines, wire and solid shapes, markers, labels, text, billboards and
 textured meshes, depth-tested against the game's own geometry. The design is
 `docs/superpowers/specs/2026-12-03-draw3d-design.md`; the plan is `docs/superpowers/plans/2026-12-03-draw3d.md`.
@@ -32,7 +32,7 @@ Lessons for other mod authors (render thread, state, the JIT trap) go in `docs/m
   Fahrenheit replaces them. Every D3D11/DXGI/WIC call goes through `Interop/`. A test enforces it.
 - Render-thread and delegation code: small methods, `AggressiveOptimization`, pre-compiled in `init`, no allocation
   on the hot path. Run `scripts/jitcheck.sh <built dll>` before every release and after any change to `Interop/`,
-  `Render/` or `Game/`: a method the x86 JIT cannot optimise crashes the game under Fahrenheit alpha12.
+  `Render/` or `Game/`: a method the x86 JIT cannot optimise crashed the game under Fahrenheit alpha12 (fixed in 1.0.0) and is slow under any version.
 - The delegation callbacks run inside the game's render recording, under its delegation mutex: no consumer code,
   no logging, no allocation there.
 - The sample is a consumer like any other: public API only, compile-only reference, no copy of draw3d in its
