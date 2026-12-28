@@ -1,4 +1,4 @@
-<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">
+<Project Sdk="Fahrenheit.Sdk/1.1.0">
     <!-- docs:csproj begin -->
     <!--
         xertrov.draw3d-sample: a consumer of draw3d's public API (docs/api.md). The reference to draw3d is

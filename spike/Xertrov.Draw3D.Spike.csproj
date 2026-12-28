@@ -1,4 +1,4 @@
-<Project Sdk="Fahrenheit.Sdk/1.0.0-alpha12">
+<Project Sdk="Fahrenheit.Sdk/1.1.0">
     <!--
         THROWAWAY M1 spike (never shipped): proves the injection point live. A RenderDelegationHelper flag-0x4000
         delegation queues a render-command 0x2c callback; the callback logs the bound targets and draws a coloured

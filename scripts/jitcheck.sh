@@ -17,15 +17,15 @@
 set -euo pipefail
 dll=$(realpath "${1:?usage: jitcheck.sh <mod.dll> [fahrenheit bin dir]}")
 root=$(cd "$(dirname "$0")/.." && pwd)
-fh_bin=${2:-${D3_FH_BIN:-/data/ff33-wt/fh-draw3d/bin}}
+fh_bin=${2:-${D3_FH_BIN:-/data/ff33-scratch/fahrenheit-110/bin}}
 fh_tmp= work=
 trap '[ -z "$work" ] || [ -n "${D3_KEEP:-}" ] || rm -rf "$work"; [ -z "$fh_tmp" ] || rm -rf "$fh_tmp"' EXIT
-dotnet_x86=${D3_DOTNET_X86:-/data/ff33-scratch/compatdata-fh/pfx/drive_c/Program Files (x86)/dotnet}
+dotnet_x86=${D3_DOTNET_X86:-/data/ff33-scratch/dotnet11-win/drive_c/Program Files (x86)/dotnet}
 proton_files=${D3_PROTON_FILES:-$HOME/.steam/debian-installation/steamapps/common/Proton - Experimental/files}
 wine=${D3_WINE:-$proton_files/bin/wine}
-dotnet=${DOTNET:-$HOME/tools/dotnet-sdk-10/dotnet}
+dotnet=${DOTNET:-$HOME/tools/dotnet-sdk-11/dotnet}
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/draw3d-jitcheck
-pfx=$cache/pfx
+pfx=$cache/pfx-net11
 
 if [ ! -e "$fh_bin/fh.dll" ] && [ -z "${2:-}" ] && [ -z "${D3_FH_BIN:-}" ]; then
     # Fahrenheit and its own dependencies straight from the NuGet cache, listed by the mod's restore
@@ -37,7 +37,7 @@ if [ ! -e "$fh_bin/fh.dll" ] && [ -z "${2:-}" ] && [ -z "${D3_FH_BIN:-}" ]; then
 import json, os, shutil, sys
 d = json.load(open(sys.argv[1]))
 root = d["project"]["restore"]["packagesPath"]
-for name, lib in d["targets"]["net10.0"].items():
+for name, lib in d["targets"]["net11.0"].items():
     for f in lib.get("compile") or {}:
         if f.endswith(".dll"):
             shutil.copy(os.path.join(root, name.lower(), f), sys.argv[2])
@@ -49,7 +49,7 @@ for p in "$dll" "$fh_bin/fh.dll" "$dotnet_x86/dotnet.exe" "$wine"; do
 done
 
 "$dotnet" build "$root/tests/jitcheck/JitCheck.csproj" -c Release -v q -nologo >/dev/null
-harness=$(ls "$root"/artifacts/build/JitCheck/Release/net10.0/jitcheck.dll)
+harness=$(ls "$root"/artifacts/build/JitCheck/Release/net11.0/jitcheck.dll)
 
 export WINEPREFIX=$pfx WINEDEBUG=-all WINEDLLPATH="$proton_files/lib/vkd3d:$proton_files/lib/wine"
 # One run at a time per prefix: concurrent runs share its wineserver and registry, and a run that caught another's
@@ -92,5 +92,5 @@ while IFS= read -r line; do
     bad=1
 done < <(grep '\[MinOpts' "$summary" | grep -F -f <(grep '^NS ' "$work/out.txt" | sed 's/^NS \(.*\)/JIT compiled \1./') || true)
 mods=$(grep -c 'JIT compiled' "$summary" || true)
-if [ $bad -ne 0 ]; then echo "jitcheck: FAIL (methods above would crash the game under Fahrenheit alpha12)" >&2; exit 1; fi
+if [ $bad -ne 0 ]; then echo "jitcheck: FAIL (methods above fall back to unoptimised code)" >&2; exit 1; fi
 echo "jitcheck: ok ($mods methods in the summary, no MinOpts fallback)"

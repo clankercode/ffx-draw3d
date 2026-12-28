@@ -94,7 +94,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
         // the loader thread never writes the log itself (FhLogger has no lock): its lines wait for the next PostUpdate
         _builder.Resources = _resources = new ResourceCache(msg => _loader_log.Enqueue(msg));
         _resources.SetEnabled(_enabled);
-        _builder.Limits = new RecorderLimits(Math.Clamp(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices, 4096, 4_194_304));
+        _builder.Limits = new RecorderLimits(Math.Clamp((int)(_settings?.max_vertices.get() ?? RecorderLimits.Default.MaxVertices), 4096, 4_194_304));
         var jit_clock = System.Diagnostics.Stopwatch.StartNew();
         int jitted = PreJit.All(typeof(Draw3DModule).Assembly);
         long jit_ms = jit_clock.ElapsedMilliseconds;
@@ -370,7 +370,7 @@ public sealed unsafe partial class Draw3DModule : FhModule, IDraw3D {
     // ---- settings ----
     private sealed class Draw3DSettings : FhSettingProvider<Draw3DModule> {
         public readonly FhSettingToggle enabled = new("enabled", true);
-        public readonly FhSettingNumber<int> max_vertices = new("limits.max_vertices", RecorderLimits.Default.MaxVertices, 4096, 4_194_304, 4096);
+        public readonly FhSettingNumber max_vertices = new("limits.max_vertices", RecorderLimits.Default.MaxVertices, 4096, 4_194_304, 4096, integers_only: true);
         public readonly FhSettingToggle debug_hud = new("debug.hud", false);
         public readonly FhSettingToggle dev_demo = new("dev.demo", false);
         public readonly FhSettingToggle dev_stress = new("dev.stress", false);

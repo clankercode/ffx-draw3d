@@ -60,8 +60,8 @@ by the scenery in front of them.*
 ## Requirements
 
 - **The game.** FINAL FANTASY X HD Remaster on Steam, build 25501027. FFX-2 is not supported.
-- **Fahrenheit 1.0.0-alpha12**, the mod framework draw3d runs on, with the **.NET 10 runtime** (x86) it needs. Other
-  Fahrenheit versions are not tested; draw3d's code also builds against Fahrenheit's upcoming version, checked in CI.
+- **Fahrenheit 1.1.0**, the mod framework draw3d runs on, with the .NET 11 runtime it needs (its
+  installation guide lists everything). For Fahrenheit alpha12 use draw3d 0.1.0.
 - **Windows or Linux.** draw3d has only been tested on Linux with Steam Proton (DXVK). It should work on native
   Windows (Direct3D 11), and reports are welcome.
 
@@ -70,16 +70,15 @@ TGA and DDS images itself (JPEG and BMP through Windows' own decoder).
 
 ## Install
 
-1. **Install Fahrenheit.** Download [Fahrenheit v1.0.0-alpha12](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.0.0-alpha12)
+1. **Install Fahrenheit.** Download [Fahrenheit v1.1.0](https://github.com/fahrenheit-crew/fahrenheit/releases/tag/v1.1.0)
    and follow its [installation guide](https://github.com/fahrenheit-crew/fahrenheit/blob/main/docs/guides/guide-install.md).
-2. **Add draw3d.** The release zip `xertrov.draw3d-<version>.zip` holds one folder, `xertrov.draw3d`. Copy that
-   folder into the `mods` folder of your Fahrenheit installation, so that you end up with
-   `mods/xertrov.draw3d/xertrov.draw3d.dll`.
-3. **Add it to the load order.** Open `mods/loadorder` in a text editor and add a line `xertrov.draw3d` above every
-   mod that uses it (see [Load order](#load-order)).
+2. **Add draw3d.** Download `xertrov.draw3d.zip`. Start Fahrenheit's launcher (`fhstart`), choose **Mods > Install Mod** and pick the zip, then enable the mod in the list.
+   By hand: copy the zip's `xertrov.draw3d` folder into the `mods` folder of your Fahrenheit installation.
+3. **Check the load order.** Keep draw3d above every mod that uses it. By hand: add a line `xertrov.draw3d` to
+   `mods/loadorder` (see [Load order](#load-order)).
 4. **Start the game** through Fahrenheit. To see draw3d at work without another mod, turn on its demo scene (below).
 
-To build it yourself instead, install the .NET 10 SDK, run `dotnet build Xertrov.Draw3D.slnx -c Release` in a copy
+To build it yourself instead, install the .NET 11 SDK, run `dotnet build Xertrov.Draw3D.slnx -c Release` in a copy
 of this repository, and copy `artifacts/deploy/rel/mods/xertrov.draw3d` into `mods`.
 
 ## Settings
@@ -89,12 +88,12 @@ setting's id.
 
 | Setting | What it does | Default | Applies |
 |---|---|---|---|
-| **Enabled** `enabled` | Off: draw3d draws nothing. Mods that use it keep working, but their drawings are not shown. | On | At once |
-| **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, the time each pass takes on the CPU and the GPU, the game's depth at the screen centre, under the player and under the mouse (with the world point it is), and one line per mod with its drawing time. | Off | At once |
+| **Enabled** `enabled` | Off: draw3d draws nothing. Mods that use it keep working, but their drawings are not shown. | On | On closing the menu |
+| **Debug readout** `debug.hud` | A small window with draw3d's status, the frame's drawings, vertices and draw calls, anything dropped or rejected, the time each pass takes on the CPU and the GPU, the game's depth at the screen centre, under the player and under the mouse (with the world point it is), and one line per mod with its drawing time. | Off | On closing the menu |
 | **Vertex limit per frame** `limits.max_vertices` | The most vertices all mods together may draw in one frame (4 per line or text character, 3 per triangle). Beyond it, further drawings are skipped for that frame and counted in the readout. | 262 144 | Restart |
 | **Demo scene (dev)** `dev.demo` | One of each kind of drawing around the player, for testing and screenshots. | Off | Restart |
 | **Stress scene (dev)** `dev.stress` | 10 000 lines and 1 000 shapes around the player, to measure draw3d's cost in the debug readout. | Off | Restart |
-| **State check (dev)** `dev.state_check` | After each draw3d pass, reads the graphics state again and logs the first difference from before. For testing other graphics mods alongside draw3d. | Off | At once |
+| **State check (dev)** `dev.state_check` | After each draw3d pass, reads the graphics state again and logs the first difference from before. For testing other graphics mods alongside draw3d. | Off | On closing the menu |
 
 Fahrenheit saves the settings in `config/global/xertrov.draw3d/Xertrov.Draw3D.Draw3DModule.json` inside its
 installation folder.

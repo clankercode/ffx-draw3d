@@ -9,7 +9,7 @@ public class ScaffoldTests {
     public void mod_csproj_has_the_permanent_ids() {
         string csproj = File.ReadAllText(Path.Combine(Repo.Src, "Xertrov.Draw3D.csproj"));
         Assert.Contains("<AssemblyName>xertrov.draw3d</AssemblyName>", csproj);
-        Assert.Contains("Fahrenheit.Sdk/1.0.0-alpha12", csproj);
+        Assert.Contains("Fahrenheit.Sdk/1.1.0", csproj);
         string module = File.ReadAllText(Path.Combine(Repo.Src, "Draw3DModule.cs"));
         Assert.Contains("namespace Xertrov.Draw3D;", module);
         Assert.Contains("public sealed unsafe partial class Draw3DModule : FhModule", module);
